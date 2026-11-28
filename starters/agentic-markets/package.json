@@ -1,0 +1,41 @@
+{
+  "name": "@konstantinbozukov/agentic-markets-starter",
+  "version": "0.1.0",
+  "description": "ETHGlobal Agentic Markets hackathon starter — x402 payments with hard spend caps and Edge Signals Token Verdict",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "agentic-markets-demo": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    ".env.example"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "demo": "node dist/cli.js",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@x402/evm": "^2.31.0",
+    "@x402/fetch": "^2.31.0",
+    "viem": "^2.31.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/konstantinbozukov/edge-signals-kits.git",
+    "directory": "starters/agentic-markets"
+  }
+}
