@@ -13,6 +13,27 @@ class ResponseTooLargeError(ValueError):
         super().__init__(f"Response body exceeds {max_bytes} bytes")
 
 
+async def read_response_json_limited_async(
+    response: Any,
+    max_bytes: int = MAX_RESPONSE_BYTES,
+) -> Any:
+    if hasattr(response, "aiter_bytes"):
+
+        async def _read() -> bytes:
+            total = 0
+            chunks: list[bytes] = []
+            async for chunk in response.aiter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ResponseTooLargeError(max_bytes)
+                chunks.append(chunk)
+            return b"".join(chunks)
+
+        return json.loads((await _read()).decode())
+
+    return read_response_json_limited(response, max_bytes=max_bytes)
+
+
 def read_response_json_limited(
     response: Any,
     max_bytes: int = MAX_RESPONSE_BYTES,

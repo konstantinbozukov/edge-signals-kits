@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+import inspect
+from typing import Any, Awaitable, Callable
 from urllib.parse import urlparse
 
 PAYMENT_HEADER_NAMES = ("payment-signature", "x-payment")
@@ -38,49 +39,102 @@ def _has_payment_headers(headers: dict[str, str]) -> bool:
     return any(name in lower for name in PAYMENT_HEADER_NAMES)
 
 
+class _PaymentHostState:
+    host: str | None = None
+
+
+def _prepare_get_kwargs(
+    url: str,
+    kwargs: dict[str, Any],
+    state: _PaymentHostState,
+    *,
+    allow_http_localhost: bool,
+) -> dict[str, Any]:
+    assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
+
+    host = urlparse(url).hostname
+    call_kw = dict(kwargs)
+    headers = dict(call_kw.pop("headers", None) or {})
+
+    if _has_payment_headers(headers):
+        if state.host is None:
+            state.host = host
+        elif host != state.host:
+            headers = _strip_payment_headers(headers)
+
+    redirect_kwargs = {"follow_redirects": False, "allow_redirects": False}
+    call_kwargs = {**call_kw, **redirect_kwargs}
+    if headers:
+        call_kwargs["headers"] = headers
+    return call_kwargs
+
+
+def _finalize_response(response: Any, url: str, state: _PaymentHostState) -> Any:
+    status = getattr(response, "status_code", None)
+    if status is not None and 300 <= status < 400:
+        raise SafeFetchError(
+            f"HTTP {status} redirect refused (x402 paid calls must not follow redirects)",
+        )
+
+    if status == 402:
+        state.host = urlparse(url).hostname
+
+    return response
+
+
+async def _invoke_get(
+    http_get: Callable[..., Any],
+    url: str,
+    call_kwargs: dict[str, Any],
+    fallback_kwargs: dict[str, Any],
+    *args: Any,
+) -> Any:
+    try:
+        result = http_get(url, *args, **call_kwargs)
+    except TypeError:
+        result = http_get(url, *args, **fallback_kwargs)
+
+    if inspect.isawaitable(result):
+        return await result
+    return result
+
+
 def create_safe_http_get(
     http_get: Callable[..., Any],
     *,
     allow_http_localhost: bool = False,
 ) -> Callable[..., Any]:
-    """Wrap GET-style callables: no redirects, HTTPS-only, safe payment headers."""
+    """Wrap sync GET callables: no redirects, HTTPS-only, safe payment headers."""
 
-    payment_allowed_host: str | None = None
+    state = _PaymentHostState()
 
     def safe_get(url: str, *args: Any, **kwargs: Any) -> Any:
-        nonlocal payment_allowed_host
-        assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
-
-        host = urlparse(url).hostname
-        call_kw = dict(kwargs)
-        headers = dict(call_kw.pop("headers", None) or {})
-
-        if _has_payment_headers(headers):
-            if payment_allowed_host is None:
-                payment_allowed_host = host
-            elif host != payment_allowed_host:
-                headers = _strip_payment_headers(headers)
-
-        redirect_kwargs = {"follow_redirects": False, "allow_redirects": False}
-        call_kwargs = {**call_kw, **redirect_kwargs}
-        if headers:
-            call_kwargs["headers"] = headers
-
+        call_kwargs = _prepare_get_kwargs(url, kwargs, state, allow_http_localhost=allow_http_localhost)
+        fallback_kwargs = {k: v for k, v in call_kwargs.items() if k not in ("follow_redirects", "allow_redirects")}
         try:
             response = http_get(url, *args, **call_kwargs)
         except TypeError:
-            slim = {k: v for k, v in call_kw.items()}
-            response = http_get(url, *args, **slim)
+            response = http_get(url, *args, **fallback_kwargs)
+        if inspect.isawaitable(response):
+            raise TypeError("use create_safe_async_http_get for async http_get")
+        return _finalize_response(response, url, state)
 
-        status = getattr(response, "status_code", None)
-        if status is not None and 300 <= status < 400:
-            raise SafeFetchError(
-                f"HTTP {status} redirect refused (x402 paid calls must not follow redirects)",
-            )
+    return safe_get
 
-        if status == 402:
-            payment_allowed_host = host
 
-        return response
+def create_safe_async_http_get(
+    http_get: Callable[..., Awaitable[Any] | Any],
+    *,
+    allow_http_localhost: bool = False,
+) -> Callable[..., Awaitable[Any]]:
+    """Wrap async GET (e.g. httpx / x402HttpxClient `.get`): same hardening as sync."""
+
+    state = _PaymentHostState()
+
+    async def safe_get(url: str, *args: Any, **kwargs: Any) -> Any:
+        call_kwargs = _prepare_get_kwargs(url, kwargs, state, allow_http_localhost=allow_http_localhost)
+        fallback_kwargs = {k: v for k, v in call_kwargs.items() if k not in ("follow_redirects", "allow_redirects")}
+        response = await _invoke_get(http_get, url, call_kwargs, fallback_kwargs, *args)
+        return _finalize_response(response, url, state)
 
     return safe_get

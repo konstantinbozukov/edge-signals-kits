@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -10,6 +11,7 @@ from edge_signals_langchain.read_response_json import (
 from edge_signals_langchain.safe_fetch import (
     SafeFetchError,
     assert_allowed_base_url,
+    create_safe_async_http_get,
     create_safe_http_get,
 )
 from edge_signals_langchain import fetch_token_verdict
@@ -103,6 +105,19 @@ def test_oversized_body():
 
     with pytest.raises(ResponseTooLargeError):
         read_response_json_limited(BigResponse(200))
+
+
+def test_async_safe_get_refuses_redirect():
+    async def inner(url: str, **_kwargs):
+        return MockResponse(302)
+
+    safe = create_safe_async_http_get(inner)
+
+    async def run() -> None:
+        with pytest.raises(SafeFetchError):
+            await safe("https://signals.test/x")
+
+    asyncio.run(run())
 
 
 def test_fetch_token_verdict_mock_path():
