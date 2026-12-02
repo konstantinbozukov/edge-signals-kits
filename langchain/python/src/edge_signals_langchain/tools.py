@@ -22,7 +22,8 @@ def create_token_verdict_tool(
         func=_run,
         name=name,
         description=(
-            "Paid Edge Signals Token Verdict ($0.01, x402 USDC on Base): "
-            "grade, SAFE|CAUTION|AVOID band, score, reasons before buy/swap."
+            "Paid Edge Signals Token Verdict (x402 USDC on Base; price from HTTP 402 "
+            "PAYMENT-REQUIRED, currently about $0.01): grade, SAFE|CAUTION|AVOID band, "
+            "score, reasons before buy/swap."
         ),
     )

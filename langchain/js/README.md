@@ -2,10 +2,14 @@
 
 ```typescript
 import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
-import { createTokenVerdictToolWithFetch } from "@konstantinbozukov/edge-signals-langchain";
+import {
+  createSafeFetch,
+  createTokenVerdictToolWithFetch,
+} from "@konstantinbozukov/edge-signals-langchain";
 
-// Pass a payment-enabled fetch (wallet from X402_PAYER_PRIVATE_KEY via your x402 client setup).
-const tool = createTokenVerdictToolWithFetch(paidFetch);
+// x402 v2: retry with PAYMENT-SIGNATURE (v1 used X-PAYMENT). Use a safe base fetch (no redirects).
+const paidFetch = wrapFetchWithPayment(createSafeFetch(fetch), x402Client(/* wallet */));
+const tool = createTokenVerdictToolWithFetch(createSafeFetch(paidFetch));
 ```
 
 `npm run build && npm test`

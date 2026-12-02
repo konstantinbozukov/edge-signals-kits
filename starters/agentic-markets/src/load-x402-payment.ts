@@ -2,6 +2,7 @@
 import type { FetchLike } from "./types.js";
 import type { SpendCap } from "./spend-cap.js";
 import { createCappedBaseFetch } from "./capped-fetch.js";
+import { createSafeFetch } from "./safe-fetch.js";
 
 export async function createCappedPaymentFetch(
   privateKey: string,
@@ -13,9 +14,10 @@ export async function createCappedPaymentFetch(
     "@x402/evm/exact/client/register"
   );
 
-  const baseFetch = createCappedBaseFetch(spendCap);
+  const cappedFetch = createCappedBaseFetch(spendCap);
   const client = registerExactEvmScheme(new x402Client(), {
     signer: privateKeyToAccount(privateKey),
   });
-  return wrapFetchWithPayment(baseFetch, client);
+  const payingFetch = wrapFetchWithPayment(cappedFetch, client);
+  return createSafeFetch(payingFetch);
 }

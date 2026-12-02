@@ -18,7 +18,7 @@ export function createTokenVerdictTool(options: EdgeSignalsLangChainOptions = {}
   return new DynamicStructuredTool({
     name: "edge_signals_token_verdict",
     description:
-      "Paid Edge Signals Token Verdict ($0.01, x402 USDC on Base): grade A–F, SAFE|CAUTION|AVOID, score, reasons before buy/swap.",
+      "Paid Edge Signals Token Verdict (x402 USDC on Base; price is set by the server's HTTP 402 PAYMENT-REQUIRED response, currently about $0.01): grade A–F, SAFE|CAUTION|AVOID, score, reasons before buy/swap.",
     schema: z.object({
       token: tokenSchema,
       chain: z.string().optional().default(options.chain ?? "base"),

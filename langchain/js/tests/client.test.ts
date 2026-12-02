@@ -27,7 +27,7 @@ describe("fetchTokenVerdict", () => {
     expect(verdict.band).toBe("SAFE");
     expect(fetchFn).toHaveBeenCalledWith(
       buildTokenVerdictUrl("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"),
-      { method: "GET" },
+      expect.objectContaining({ method: "GET", redirect: "manual" }),
     );
   });
 });

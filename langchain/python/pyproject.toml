@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "edge-signals-langchain"
-version = "0.1.0"
+version = "0.1.1"
 description = "LangChain tools for Edge Signals Token Verdict (x402)"
 readme = "README.md"
 requires-python = ">=3.11"

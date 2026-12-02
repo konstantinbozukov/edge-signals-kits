@@ -1,4 +1,4 @@
-# Quickstarts — Token Verdict ($0.01)
+# Quickstarts — Token Verdict (x402)
 
 Set **`X402_PAYER_PRIVATE_KEY`** to a Base wallet funded with USDC. Never hardcode or commit keys.
 
