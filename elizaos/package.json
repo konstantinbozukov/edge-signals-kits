@@ -1,6 +1,6 @@
 {
   "name": "@konstantinbozukov/plugin-edge-signals",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ElizaOS plugin: Token Verdict before swaps (Edge Signals x402)",
   "type": "module",
   "main": "dist/index.js",

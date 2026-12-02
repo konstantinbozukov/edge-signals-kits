@@ -1,5 +1,6 @@
 // @ts-nocheck — optional @x402 subpath imports resolved at runtime
 import type { FetchLike } from "./types.js";
+import { createSafeFetch } from "./safe-fetch.js";
 
 export async function loadX402Fetch(privateKey: string): Promise<FetchLike> {
   const { privateKeyToAccount } = await import("viem/accounts");
@@ -10,5 +11,7 @@ export async function loadX402Fetch(privateKey: string): Promise<FetchLike> {
   const client = registerExactEvmScheme(new x402Client(), {
     signer: privateKeyToAccount(privateKey),
   });
-  return wrapFetchWithPayment(fetch, client);
+  const baseFetch = createSafeFetch(fetch);
+  const payingFetch = wrapFetchWithPayment(baseFetch, client);
+  return createSafeFetch(payingFetch);
 }

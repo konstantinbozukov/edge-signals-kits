@@ -86,6 +86,8 @@ cd quickstarts && node node.mjs       # or python3 python.py
 
 ## x402 reference
 
+Paid retries use the **x402 v2** `PAYMENT-SIGNATURE` request header (legacy v1 used `X-PAYMENT`). The server's **`PAYMENT-REQUIRED`** response header on HTTP 402 is authoritative for price and payment requirements.
+
 | Service | Base URL | Pay to | Network |
 | --- | --- | --- | --- |
 | Edge Signals | `https://signals.edge.report` | `0xE2520f1497ee47645072a6214304807BC3340D58` | `eip155:8453` (Base USDC) |

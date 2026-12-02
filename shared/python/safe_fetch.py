@@ -1,0 +1,86 @@
+"""Shared x402-safe HTTP helpers for Python buyer clients."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+from urllib.parse import urlparse
+
+PAYMENT_HEADER_NAMES = ("payment-signature", "x-payment")
+
+
+class SafeFetchError(RuntimeError):
+    """Refused redirect, scheme, or cross-host payment header."""
+
+
+def _is_localhost(hostname: str | None) -> bool:
+    return hostname in ("localhost", "127.0.0.1", "::1")
+
+
+def assert_allowed_base_url(url: str, *, allow_http_localhost: bool = False) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme == "https":
+        return
+    if allow_http_localhost and parsed.scheme == "http" and _is_localhost(parsed.hostname):
+        return
+    raise SafeFetchError(f"Refused non-HTTPS URL for paid Edge Signals calls: {url}")
+
+
+def _strip_payment_headers(headers: dict[str, str]) -> dict[str, str]:
+    out = dict(headers)
+    for name in list(out):
+        if name.lower() in PAYMENT_HEADER_NAMES:
+            del out[name]
+    return out
+
+
+def _has_payment_headers(headers: dict[str, str]) -> bool:
+    lower = {k.lower() for k in headers}
+    return any(name in lower for name in PAYMENT_HEADER_NAMES)
+
+
+def create_safe_http_get(
+    http_get: Callable[..., Any],
+    *,
+    allow_http_localhost: bool = False,
+) -> Callable[..., Any]:
+    """Wrap GET-style callables: no redirects, HTTPS-only, safe payment headers."""
+
+    payment_allowed_host: str | None = None
+
+    def safe_get(url: str, *args: Any, **kwargs: Any) -> Any:
+        nonlocal payment_allowed_host
+        assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
+
+        host = urlparse(url).hostname
+        call_kw = dict(kwargs)
+        headers = dict(call_kw.pop("headers", None) or {})
+
+        if _has_payment_headers(headers):
+            if payment_allowed_host is None:
+                payment_allowed_host = host
+            elif host != payment_allowed_host:
+                headers = _strip_payment_headers(headers)
+
+        redirect_kwargs = {"follow_redirects": False, "allow_redirects": False}
+        call_kwargs = {**call_kw, **redirect_kwargs}
+        if headers:
+            call_kwargs["headers"] = headers
+
+        try:
+            response = http_get(url, *args, **call_kwargs)
+        except TypeError:
+            slim = {k: v for k, v in call_kw.items()}
+            response = http_get(url, *args, **slim)
+
+        status = getattr(response, "status_code", None)
+        if status is not None and 300 <= status < 400:
+            raise SafeFetchError(
+                f"HTTP {status} redirect refused (x402 paid calls must not follow redirects)",
+            )
+
+        if status == 402:
+            payment_allowed_host = host
+
+        return response
+
+    return safe_get

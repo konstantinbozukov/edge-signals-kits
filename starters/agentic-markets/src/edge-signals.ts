@@ -1,4 +1,5 @@
 import { mockBandFromEnv, mockTokenVerdict } from "./mock-verdict.js";
+import { readResponseJsonLimited } from "./read-response-json.js";
 import type { AgentConfig, FetchLike, TokenVerdictResponse } from "./types.js";
 
 export function buildTokenVerdictUrl(
@@ -38,5 +39,5 @@ export async function fetchTokenVerdict(
   if (!res.ok) {
     throw new Error(`Token Verdict HTTP ${res.status}`);
   }
-  return (await res.json()) as TokenVerdictResponse;
+  return await readResponseJsonLimited<TokenVerdictResponse>(res);
 }

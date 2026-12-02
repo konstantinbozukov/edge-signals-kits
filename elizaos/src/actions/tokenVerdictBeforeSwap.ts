@@ -20,7 +20,7 @@ export const tokenVerdictBeforeSwapAction: Action = {
     "SCREEN_TOKEN_BEFORE_TRADE",
   ],
   description:
-    "Pay $0.01 for Edge Signals Token Verdict on an ERC-20 before approving or swapping.",
+    "Pay for Edge Signals Token Verdict on an ERC-20 before approving or swapping (x402 price from HTTP 402; currently about $0.01 USDC on Base).",
   validate: async (_runtime, message: Memory) => {
     const text = message.content?.text ?? "";
     return /swap|buy|trade|verdict|risk/i.test(text) && !!extractErc20Address(text);

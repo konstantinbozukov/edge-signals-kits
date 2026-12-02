@@ -4,6 +4,7 @@ import {
   parseX402PriceUsdc,
 } from "./x402-price.js";
 import type { FetchLike } from "./types.js";
+import { createSafeFetch } from "./safe-fetch.js";
 
 export interface CappedFetchResult {
   fetch: FetchLike;
@@ -18,9 +19,11 @@ export function createCappedBaseFetch(spendCap: SpendCap): FetchLike {
   let pendingCallUsdc: number | null = null;
   let pendingLabel: string | null = null;
 
+  const transport = createSafeFetch(fetch);
+
   const baseFetch: FetchLike = async (input, init) => {
     const label = String(input);
-    const res = await fetch(input, init);
+    const res = await transport(input, init);
 
     if (res.status === 402) {
       let callUsdc: number;

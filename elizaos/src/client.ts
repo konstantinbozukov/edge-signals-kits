@@ -1,4 +1,5 @@
 import type { FetchLike, TokenVerdictResponse } from "./types.js";
+import { readResponseJsonLimited } from "./read-response-json.js";
 
 const BASE = "https://signals.edge.report";
 
@@ -30,7 +31,7 @@ export async function fetchTokenVerdict(
 ): Promise<TokenVerdictResponse> {
   const res = await getEdgeSignalsFetch()(buildTokenVerdictUrl(token, chain));
   if (!res.ok) throw new Error(`Token Verdict HTTP ${res.status}`);
-  return (await res.json()) as TokenVerdictResponse;
+  return await readResponseJsonLimited<TokenVerdictResponse>(res);
 }
 
 export function extractErc20Address(text: string): string | null {

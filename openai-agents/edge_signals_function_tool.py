@@ -25,7 +25,8 @@ class TokenVerdictFunctionTool:
             "type": "function",
             "name": "edge_signals_token_verdict",
             "description": (
-                "Paid Edge Signals Token Verdict ($0.01 x402 USDC on Base) before swap or buy."
+                "Paid Edge Signals Token Verdict (x402 USDC on Base; price from HTTP 402 "
+                "PAYMENT-REQUIRED, currently about $0.01) before swap or buy."
             ),
             "parameters": {
                 "type": "object",
@@ -48,5 +49,14 @@ class TokenVerdictFunctionTool:
         response = self.http_get(url)
         if getattr(response, "status_code", 200) >= 400:
             raise RuntimeError(f"HTTP {getattr(response, 'status_code', '?')}")
-        payload = response.json() if hasattr(response, "json") else response
+        payload = _read_json_limited(response)
         return json.dumps(payload)
+
+
+def _read_json_limited(response: Any, max_bytes: int = 64 * 1024) -> Any:
+    content = getattr(response, "content", None)
+    if content is not None and len(content) > max_bytes:
+        raise ValueError(f"Response body exceeds {max_bytes} bytes")
+    if hasattr(response, "json"):
+        return response.json()
+    return response

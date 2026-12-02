@@ -4,6 +4,9 @@ from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field
 
+from .read_response_json import read_response_json_limited
+from .safe_fetch import assert_allowed_base_url, create_safe_http_get
+
 SIGNALS_BASE = "https://signals.edge.report"
 
 TokenVerdictBand = Literal["SAFE", "CAUTION", "AVOID"]
@@ -33,21 +36,28 @@ def fetch_token_verdict(
     chain: str = "base",
     http_get: HttpGet | None = None,
     base_url: str = SIGNALS_BASE,
+    harden_http: bool = True,
+    allow_http_localhost: bool = False,
 ) -> TokenVerdictResponse:
     url = build_token_verdict_url(token, chain, base_url)
     if http_get is None:
         raise ValueError("http_get is required (use x402-enabled httpx in production)")
 
-    response = http_get(url)
+    assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
+    getter = (
+        create_safe_http_get(http_get, allow_http_localhost=allow_http_localhost)
+        if harden_http
+        else http_get
+    )
+
+    response = getter(url)
     status = getattr(response, "status_code", None)
     if status is not None and status >= 400:
         raise RuntimeError(f"Token Verdict failed: HTTP {status}")
 
-    if hasattr(response, "json"):
-        payload = response.json()
-    elif isinstance(response, dict):
+    if isinstance(response, dict):
         payload = response
     else:
-        raise TypeError("http_get must return a response with .json() or a dict")
+        payload = read_response_json_limited(response)
 
     return TokenVerdictResponse.model_validate(payload)
