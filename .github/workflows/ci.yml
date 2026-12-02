@@ -113,3 +113,17 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+
+  agentos-token-verdict-skill:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agentos/token-verdict
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest ruff
+      - run: ruff check scripts tests
+      - run: pytest tests -q
