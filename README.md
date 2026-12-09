@@ -1,5 +1,7 @@
 # edge-signals-kits
 
+[![Edge Signals on x402-list](https://x402-list.com/badge/edge-signals.svg)](https://x402-list.com/services/edge-signals?utm_source=badge&utm_medium=referral&utm_campaign=embed)
+
 Drop-in integrations so AI agents can **pay** for and call [**Edge Signals**](https://signals.edge.report) (HTTP + MCP, x402 USDC on Base) and [**Pathmint**](https://pathmint.edge.report) (verify-before-pay, MCP).
 
 No API keys — fund a Base wallet with USDC and pay per call. **Never commit a private key**; all examples read the payer from `X402_PAYER_PRIVATE_KEY` (or `EDGE_SIGNALS_PAYER_PRIVATE_KEY`).
