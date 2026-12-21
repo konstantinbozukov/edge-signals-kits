@@ -1,3 +1,26 @@
+[project]
+name = "edge-signals-token-verdict-skill"
+version = "0.1.0"
+description = "AgentOS skill: query Edge Signals Token Verdict (x402)"
+readme = "SKILL.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0,<9",
+  "ruff>=0.8,<1",
+]
+
+[project.urls]
+Homepage = "https://signals.edge.report"
+Repository = "https://github.com/konstantinbozukov/edge-signals-kits"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100

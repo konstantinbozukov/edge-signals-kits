@@ -1,0 +1,50 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/agentos/token-verdict"
+    schedule:
+      interval: weekly
+    groups:
+      token-verdict-dev:
+        patterns:
+          - "*"
+
+  - package-ecosystem: pip
+    directory: "/langchain/python"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: pip
+    directory: "/crewai"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: pip
+    directory: "/openai-agents"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: "/langchain/js"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: "/elizaos"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: "/quickstarts"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: "/starters/agentic-markets"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly

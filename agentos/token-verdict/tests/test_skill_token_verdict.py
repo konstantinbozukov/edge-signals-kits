@@ -16,7 +16,8 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts/token_verdict.py"
 
-TOKEN = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+# Public Base USDC ERC-20 contract address (not a secret).
+BASE_USDC_CONTRACT_ADDRESS = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
 VERDICT_200 = {
     "grade": "A",
     "band": "SAFE",
@@ -88,7 +89,7 @@ def test_success_200_prints_bounded_verdict_json(
 
     _install_opener(monkeypatch, token_verdict, handler)
 
-    assert token_verdict.main(["--token", TOKEN, "--chain", "base"]) == 0
+    assert token_verdict.main(["--token", BASE_USDC_CONTRACT_ADDRESS, "--chain", "base"]) == 0
 
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True
@@ -125,7 +126,7 @@ def test_http_402_raises_path_single_request_and_case_insensitive_headers(
 
     opener = _install_opener(monkeypatch, token_verdict, handler)
 
-    assert token_verdict.main([TOKEN]) == 2
+    assert token_verdict.main([BASE_USDC_CONTRACT_ADDRESS]) == 2
     assert len(opener.calls) == 1
 
     out = json.loads(capsys.readouterr().out)
@@ -160,12 +161,15 @@ def test_retry_sends_payment_signature_for_v2(
     opener = _install_opener(monkeypatch, token_verdict, lambda _r, _t: _Resp())
 
     payment = "paid-header-value"
-    assert (
-        token_verdict.main(
-            ["--token", TOKEN, "--payment-header", payment, "--payment-version", "v2"]
-        )
-        == 0
-    )
+    argv = [
+        "--token",
+        BASE_USDC_CONTRACT_ADDRESS,
+        "--payment-header",
+        payment,
+        "--payment-version",
+        "v2",
+    ]
+    assert token_verdict.main(argv) == 0
 
     sent = {k.lower(): v for k, v in opener.calls[0]["headers"].items()}
     assert sent.get("payment-signature") == payment
@@ -195,7 +199,12 @@ def test_env_payment_preferred_over_flag(
     opener = _install_opener(monkeypatch, token_verdict, lambda _r, _t: _Resp())
     monkeypatch.setenv("TOKEN_VERDICT_PAYMENT", "from-env")
 
-    assert token_verdict.main(["--token", TOKEN, "--payment-header", "from-flag"]) == 0
+    assert (
+        token_verdict.main(
+            ["--token", BASE_USDC_CONTRACT_ADDRESS, "--payment-header", "from-flag"]
+        )
+        == 0
+    )
     err = capsys.readouterr().err
     assert "ignored" in err
     sent = {k.lower(): v for k, v in opener.calls[0]["headers"].items()}
@@ -215,7 +224,7 @@ def test_redirect_refused_single_request(
 
     opener = _install_opener(monkeypatch, token_verdict, handler)
 
-    assert token_verdict.main(["--token", TOKEN]) == 1
+    assert token_verdict.main(["--token", BASE_USDC_CONTRACT_ADDRESS]) == 1
     assert len(opener.calls) == 1
     assert "HTTP 302" in capsys.readouterr().err
 
@@ -239,7 +248,7 @@ def test_response_read_capped_on_http_error(
 
     opener = _install_opener(monkeypatch, token_verdict, handler)
 
-    assert token_verdict.main(["--token", TOKEN]) == 1
+    assert token_verdict.main(["--token", BASE_USDC_CONTRACT_ADDRESS]) == 1
     assert len(opener.calls) == 1
 
 
@@ -247,7 +256,7 @@ def test_response_read_capped_on_http_error(
     "argv, message",
     [
         (["--token", "0xshort", "--chain", "base"], "40 hexadecimal"),
-        (["--token", TOKEN, "--chain", "solana"], "unsupported chain"),
+        (["--token", BASE_USDC_CONTRACT_ADDRESS, "--chain", "solana"], "unsupported chain"),
         ([], "provide a token"),
     ],
 )
@@ -273,5 +282,5 @@ def test_network_error(
 
     _install_opener(monkeypatch, token_verdict, handler)
 
-    assert token_verdict.main(["--token", TOKEN]) == 1
+    assert token_verdict.main(["--token", BASE_USDC_CONTRACT_ADDRESS]) == 1
     assert "network" in capsys.readouterr().err
