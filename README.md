@@ -12,6 +12,15 @@ No API keys — fund a Base wallet with USDC and pay per call. **Never commit a 
 
 Discovery: [catalog](https://signals.edge.report/v1/catalog) · [OpenAPI](https://signals.edge.report/openapi.json) · [agent card](https://signals.edge.report/.well-known/agent.json)
 
+## Newer routes
+
+| Route | Price | What it returns |
+| --- | --- | --- |
+| [`GET /v1/trade/preflight?token={contract}&chain=base&wallet={address}`](https://signals.edge.report/v1/trade/preflight?token=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&chain=base&ref=edge-signals-kits) (Edge Signals) | $0.05 | Composite trade preflight for agents: live gas on the chosen chain, graded token verdict (honeypot + liquidity), and optional wallet native-gas/nonce/ERC-20 readiness. Returns GO \| CAUTION \| BLOCK with isolated subcheck degradation. MCP tool: `trade_preflight`. |
+| [`GET /v1/gas/multi`](https://signals.edge.report/v1/gas/multi?ref=edge-signals-kits) (Edge Signals) | $0.003 | Multi-chain live gas snapshot: base fee, priority fee, and legacy gasPrice in gwei on Base, Ethereum, Arbitrum, and Optimism in one call; optional `chains` query limits the set. MCP tool: `gas_multi_chain`. |
+| [`GET /v1/token/history?id=ethereum&hours=24`](https://signals.edge.report/v1/token/history?id=ethereum&hours=24&ref=edge-signals-kits) (Edge Signals) | $0.003 | Recent USD price time series for one token (CoinGecko id or Base ERC20 contract): hourly or daily buckets, min/max and change over 1–168 hours. MCP tool: `token_price_history`. |
+| [`GET /v1/seller/vet?url={paid x402 URL}`](https://pathmint.edge.report/v1/seller/vet?url=https://EXAMPLE/paid&ref=edge-signals-kits) (Pathmint) | $0.08 | Before-you-pay bundle: ping (live 402) + listing-check (bazaar vs live 402) + seller-payments (on-chain pay history). Returns TRUSTED \| CAUTION \| FAIL with score 0–100. MCP tool: `pathmint_seller_vet`. |
+
 ## Repo layout
 
 | Path | Purpose |
@@ -78,7 +87,7 @@ services:
       - "8080:8080"
 ```
 
-Pathmint tools (from [`/v1/agent-tools.json`](https://pathmint.edge.report/v1/agent-tools.json)): `ping_x402_before_pay` ($0.01), listing check, seller payments, pay-clearance (stake ≥ $0.50), live-seller compile, Messari gate. Edge Signals MCP tools include `token_verdict_before_buy` and `token_risk_before_buy`.
+Pathmint tools (from [`/v1/agent-tools.json`](https://pathmint.edge.report/v1/agent-tools.json)): `ping_x402_before_pay` ($0.01), listing check, seller payments, pay-clearance (stake ≥ $0.50), live-seller compile, Messari gate. Edge Signals MCP tools include `token_verdict_before_buy` and `token_risk_before_buy`. Newer MCP tools: Edge Signals `trade_preflight` ($0.05), `gas_multi_chain` ($0.003), `token_price_history` ($0.003), and the free `edge_signals_market_pulse`; Pathmint `pathmint_seller_vet` ($0.08) and the free `pathmint_probe_basic`.
 
 ## Quick start
 
