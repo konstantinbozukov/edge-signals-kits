@@ -1,8 +1,6 @@
 # edge-signals-kits
 
 [![Edge Signals on x402-list](https://x402-list.com/badge/edge-signals.svg)](https://x402-list.com/services/edge-signals?utm_source=badge&utm_medium=referral&utm_campaign=embed)
-[![x402 Router: Verified Live (Edge Signals)](https://x402route.com/badge/signals.edge.report.svg)](https://x402route.com/status/signals.edge.report)
-[![x402 Router: Verified Live (Pathmint)](https://x402route.com/badge/pathmint.edge.report.svg)](https://x402route.com/status/pathmint.edge.report)
 
 Drop-in integrations so AI agents can **pay** for and call [**Edge Signals**](https://signals.edge.report) (HTTP + MCP, x402 USDC on Base) and [**Pathmint**](https://pathmint.edge.report) (verify-before-pay, MCP).
 
@@ -21,7 +19,7 @@ Discovery: [catalog](https://signals.edge.report/v1/catalog) · [OpenAPI](https:
 | [`GET /v1/trade/preflight?token={contract}&chain=base&wallet={address}`](https://signals.edge.report/v1/trade/preflight?token=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&chain=base&ref=edge-signals-kits) (Edge Signals) | $0.05 | Composite trade preflight for agents: live gas on the chosen chain, graded token verdict (honeypot + liquidity), and optional wallet native-gas/nonce/ERC-20 readiness. Returns GO \| CAUTION \| BLOCK with isolated subcheck degradation. MCP tool: `trade_preflight`. |
 | [`GET /v1/gas/multi`](https://signals.edge.report/v1/gas/multi?ref=edge-signals-kits) (Edge Signals) | $0.003 | Multi-chain live gas snapshot: base fee, priority fee, and legacy gasPrice in gwei on Base, Ethereum, Arbitrum, and Optimism in one call; optional `chains` query limits the set. MCP tool: `gas_multi_chain`. |
 | [`GET /v1/token/history?id=ethereum&hours=24`](https://signals.edge.report/v1/token/history?id=ethereum&hours=24&ref=edge-signals-kits) (Edge Signals) | $0.003 | Recent USD price time series for one token (CoinGecko id or Base ERC20 contract): hourly or daily buckets, min/max and change over 1–168 hours. MCP tool: `token_price_history`. |
-| [`GET /v1/seller/vet?url=https://EXAMPLE/paid`](https://pathmint.edge.report/v1/seller/vet?url=https://EXAMPLE/paid&ref=edge-signals-kits) (Pathmint) | $0.08 | BEFORE YOU PAY bundle combining ping (live 402 vs ghost), listing-check (Bazaar vs live 402), and seller-payments (on-chain inbound payment history) in one call. MCP tool: `pathmint_seller_vet`. |
+| [`GET /v1/seller/vet?url={paid x402 URL}`](https://pathmint.edge.report/v1/seller/vet?url=https://EXAMPLE/paid&ref=edge-signals-kits) (Pathmint) | $0.08 | Before-you-pay bundle: ping (live 402) + listing-check (bazaar vs live 402) + seller-payments (on-chain pay history). Returns TRUSTED \| CAUTION \| FAIL with score 0–100. MCP tool: `pathmint_seller_vet`. |
 
 ## Repo layout
 
