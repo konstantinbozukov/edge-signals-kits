@@ -23,6 +23,18 @@ export const edgeSignalsPlugin: Plugin = {
 };
 
 export default edgeSignalsPlugin;
-export { setEdgeSignalsFetch, fetchTokenVerdict } from "./client.js";
+export {
+  PATHMINT_BASE,
+  setEdgeSignalsFetch,
+  buildTradePreflightUrl,
+  buildGasMultiUrl,
+  buildTokenHistoryUrl,
+  buildSellerVetUrl,
+  fetchTokenVerdict,
+  fetchTradePreflight,
+  fetchGasMulti,
+  fetchTokenHistory,
+  fetchSellerVet,
+} from "./client.js";
 export { tokenVerdictBeforeSwapAction } from "./actions/tokenVerdictBeforeSwap.js";
 export { tokenVerdictProvider } from "./providers/tokenVerdictProvider.js";

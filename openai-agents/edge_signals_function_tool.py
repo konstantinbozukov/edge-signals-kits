@@ -8,8 +8,12 @@ from typing import Any, Callable
 from dataclasses import dataclass
 
 
+SIGNALS_BASE = "https://signals.edge.report"
+PATHMINT_BASE = "https://pathmint.edge.report"
+
+
 def _verdict_url(token: str, chain: str = "base") -> str:
-    return f"https://signals.edge.report/v1/token-verdict?token={token}&chain={chain}"
+    return f"{SIGNALS_BASE}/v1/token-verdict?token={token}&chain={chain}"
 
 
 @dataclass
@@ -51,6 +55,150 @@ class TokenVerdictFunctionTool:
             raise RuntimeError(f"HTTP {getattr(response, 'status_code', '?')}")
         payload = _read_json_limited(response)
         return json.dumps(payload)
+
+
+@dataclass
+class TradePreflightFunctionTool:
+    http_get: Callable[[str], Any]
+    chain: str = "base"
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "name": "edge_signals_trade_preflight",
+            "description": (
+                "Paid Edge Signals trade preflight (x402 ~$0.05 USDC on Base): "
+                "GO|CAUTION|BLOCK before executing a trade."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "token": {"type": "string"},
+                    "chain": {"type": "string"},
+                    "wallet": {"type": "string"},
+                },
+                "required": ["token"],
+            },
+        }
+
+    def invoke(
+        self,
+        token: str,
+        chain: str | None = None,
+        wallet: str | None = None,
+    ) -> str:
+        from urllib.parse import urlencode
+
+        params: dict[str, str] = {
+            "token": token,
+            "chain": chain or self.chain,
+        }
+        if wallet:
+            params["wallet"] = wallet
+        url = f"{SIGNALS_BASE}/v1/trade/preflight?{urlencode(params)}"
+        response = self.http_get(url)
+        if getattr(response, "status_code", 200) >= 400:
+            raise RuntimeError(f"HTTP {getattr(response, 'status_code', '?')}")
+        return json.dumps(_read_json_limited(response))
+
+
+@dataclass
+class GasMultiFunctionTool:
+    http_get: Callable[[str], Any]
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "name": "edge_signals_gas_multi_chain",
+            "description": "Paid multi-chain gas quotes (x402 ~$0.003 USDC on Base).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "chains": {
+                        "type": "string",
+                        "description": "Comma-separated EVM chains",
+                    },
+                },
+            },
+        }
+
+    def invoke(self, chains: str | None = None) -> str:
+        from urllib.parse import urlencode
+
+        query = f"?{urlencode({'chains': chains})}" if chains else ""
+        url = f"{SIGNALS_BASE}/v1/gas/multi{query}"
+        response = self.http_get(url)
+        if getattr(response, "status_code", 200) >= 400:
+            raise RuntimeError(f"HTTP {getattr(response, 'status_code', '?')}")
+        return json.dumps(_read_json_limited(response))
+
+
+@dataclass
+class TokenHistoryFunctionTool:
+    http_get: Callable[[str], Any]
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "name": "edge_signals_token_price_history",
+            "description": "Paid token USD price history (x402 ~$0.003 USDC on Base).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "hours": {"type": "integer", "minimum": 1, "maximum": 168},
+                },
+            },
+        }
+
+    def invoke(self, id: str | None = None, hours: int | None = None) -> str:
+        from urllib.parse import urlencode
+
+        params: dict[str, str] = {}
+        if id:
+            params["id"] = id
+        if hours is not None:
+            params["hours"] = str(hours)
+        query = f"?{urlencode(params)}" if params else ""
+        url = f"{SIGNALS_BASE}/v1/token/history{query}"
+        response = self.http_get(url)
+        if getattr(response, "status_code", 200) >= 400:
+            raise RuntimeError(f"HTTP {getattr(response, 'status_code', '?')}")
+        return json.dumps(_read_json_limited(response))
+
+
+@dataclass
+class SellerVetFunctionTool:
+    http_get: Callable[[str], Any]
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "name": "pathmint_seller_vet",
+            "description": (
+                "Paid Pathmint seller vet (x402 ~$0.08 USDC on Base) for an x402 URL."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "https x402 endpoint"},
+                },
+                "required": ["url"],
+            },
+        }
+
+    def invoke(self, url: str) -> str:
+        from urllib.parse import urlencode
+
+        vet_url = f"{PATHMINT_BASE}/v1/seller/vet?{urlencode({'url': url})}"
+        response = self.http_get(vet_url)
+        if getattr(response, "status_code", 200) >= 400:
+            raise RuntimeError(f"HTTP {getattr(response, 'status_code', '?')}")
+        return json.dumps(_read_json_limited(response))
 
 
 def _read_json_limited(response: Any, max_bytes: int = 64 * 1024) -> Any:

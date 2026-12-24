@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildSellerVetUrl,
   buildTokenVerdictUrl,
+  buildTradePreflightUrl,
   createTokenVerdictToolWithFetch,
+  createTradePreflightTool,
+  fetchSellerVet,
   fetchTokenVerdict,
+  fetchTradePreflight,
 } from "../src/index.js";
 
 const sample = {
@@ -41,5 +46,53 @@ describe("createTokenVerdictToolWithFetch", () => {
       token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
     });
     expect(JSON.parse(out).grade).toBe("A");
+  });
+});
+
+describe("fetchTradePreflight", () => {
+  const preflight = { verdict: "GO", summary: "ok" };
+
+  it("calls injectable fetch", async () => {
+    const token = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+    const fetchFn = vi.fn(async () =>
+      new Response(JSON.stringify(preflight), { status: 200 }),
+    );
+    const out = await fetchTradePreflight({ token }, { fetchFn });
+    expect(out.verdict).toBe("GO");
+    expect(fetchFn).toHaveBeenCalledWith(
+      buildTradePreflightUrl({ token }),
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+});
+
+describe("createTradePreflightTool", () => {
+  it("returns GO from mocked HTTP", async () => {
+    const tool = createTradePreflightTool({
+      fetchFn: async () =>
+        new Response(JSON.stringify({ verdict: "CAUTION" }), { status: 200 }),
+    });
+    const out = await tool.invoke({
+      token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    });
+    expect(JSON.parse(out).verdict).toBe("CAUTION");
+  });
+});
+
+describe("fetchSellerVet", () => {
+  it("builds Pathmint seller vet URL", async () => {
+    const endpoint = "https://signals.edge.report/v1/token-verdict";
+    const fetchFn = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ verdict: "TRUSTED", score: 88 }),
+        { status: 200 },
+      ),
+    );
+    const out = await fetchSellerVet({ url: endpoint }, { fetchFn });
+    expect(out.score).toBe(88);
+    expect(fetchFn).toHaveBeenCalledWith(
+      buildSellerVetUrl({ url: endpoint }),
+      expect.objectContaining({ method: "GET" }),
+    );
   });
 });
