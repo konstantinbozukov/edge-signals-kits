@@ -2,6 +2,9 @@ import { createSafeFetch, type SafeFetchOptions } from "./safe-fetch.js";
 import { readResponseJsonLimited } from "./read-response-json.js";
 
 export const SIGNALS_BASE = "https://signals.edge.report";
+export const PATHMINT_BASE = "https://pathmint.edge.report";
+
+export const EDGE_SIGNALS_KITS_REF = "edge-signals-kits";
 
 export type TokenVerdictBand = "SAFE" | "CAUTION" | "AVOID";
 export type TokenVerdictGrade = "A" | "B" | "C" | "D" | "F";
@@ -22,10 +25,61 @@ export type FetchLike = (
   init?: RequestInit,
 ) => Promise<Response>;
 
+export type TradePreflightVerdict = "GO" | "CAUTION" | "BLOCK";
+export type SellerVetVerdict = "TRUSTED" | "CAUTION" | "FAIL";
+
+export interface TradePreflightResponse {
+  verdict: TradePreflightVerdict;
+  token?: string;
+  chain?: string;
+  wallet?: string;
+  disclaimer?: string;
+  summary?: string;
+  gas?: Record<string, unknown>;
+  tokenVerdict?: Record<string, unknown>;
+  walletReadiness?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface GasMultiChainFees {
+  baseFeeGwei?: number;
+  priorityFeeGwei?: number;
+  gasPriceGwei?: number;
+  [key: string]: unknown;
+}
+
+export interface GasMultiResponse {
+  chains?: Record<string, GasMultiChainFees>;
+  disclaimer?: string;
+  [key: string]: unknown;
+}
+
+export interface TokenHistoryResponse {
+  id?: string;
+  hours?: number;
+  minUsd?: number;
+  maxUsd?: number;
+  changePct?: number;
+  series?: Array<Record<string, unknown>>;
+  disclaimer?: string;
+  [key: string]: unknown;
+}
+
+export interface SellerVetResponse {
+  verdict: SellerVetVerdict;
+  score: number;
+  url?: string;
+  disclaimer?: string;
+  reasons?: string[];
+  summary?: string;
+  [key: string]: unknown;
+}
+
 export interface TokenVerdictClientOptions {
   /** Injectable fetch (e.g. `wrapFetchWithPayment(createSafeFetch(fetch), x402Client)`). */
   fetchFn?: FetchLike;
   baseUrl?: string;
+  pathmintBaseUrl?: string;
   /** When true (default), applies {@link createSafeFetch} unless `fetchFn` is provided. */
   hardenFetch?: boolean;
   safeFetch?: SafeFetchOptions;
@@ -57,4 +111,141 @@ export async function fetchTokenVerdict(
     throw new Error(`Token Verdict failed: HTTP ${res.status}`);
   }
   return (await readResponseJsonLimited<TokenVerdictResponse>(res));
+}
+
+export interface TradePreflightParams {
+  token: string;
+  chain?: string;
+  wallet?: string;
+  ref?: string;
+}
+
+export function buildTradePreflightUrl(
+  params: TradePreflightParams,
+  baseUrl = SIGNALS_BASE,
+): string {
+  const url = new URL("/v1/trade/preflight", baseUrl);
+  url.searchParams.set("token", params.token);
+  url.searchParams.set("chain", params.chain ?? "base");
+  if (params.wallet) url.searchParams.set("wallet", params.wallet);
+  if (params.ref) url.searchParams.set("ref", params.ref);
+  return url.toString();
+}
+
+export async function fetchTradePreflight(
+  params: TradePreflightParams,
+  options: TokenVerdictClientOptions = {},
+): Promise<TradePreflightResponse> {
+  const baseFetch = options.fetchFn ?? globalThis.fetch.bind(globalThis);
+  const fetchFn =
+    options.hardenFetch === false
+      ? baseFetch
+      : createSafeFetch(baseFetch, options.safeFetch);
+  const target = buildTradePreflightUrl(params, options.baseUrl);
+  const res = await fetchFn(target, { method: "GET" });
+  if (!res.ok) {
+    throw new Error(`Trade preflight failed: HTTP ${res.status}`);
+  }
+  return await readResponseJsonLimited<TradePreflightResponse>(res);
+}
+
+export interface GasMultiParams {
+  chains?: string;
+  ref?: string;
+}
+
+export function buildGasMultiUrl(
+  params: GasMultiParams = {},
+  baseUrl = SIGNALS_BASE,
+): string {
+  const url = new URL("/v1/gas/multi", baseUrl);
+  if (params.chains) url.searchParams.set("chains", params.chains);
+  if (params.ref) url.searchParams.set("ref", params.ref);
+  return url.toString();
+}
+
+export async function fetchGasMulti(
+  params: GasMultiParams = {},
+  options: TokenVerdictClientOptions = {},
+): Promise<GasMultiResponse> {
+  const baseFetch = options.fetchFn ?? globalThis.fetch.bind(globalThis);
+  const fetchFn =
+    options.hardenFetch === false
+      ? baseFetch
+      : createSafeFetch(baseFetch, options.safeFetch);
+  const target = buildGasMultiUrl(params, options.baseUrl);
+  const res = await fetchFn(target, { method: "GET" });
+  if (!res.ok) {
+    throw new Error(`Gas multi failed: HTTP ${res.status}`);
+  }
+  return await readResponseJsonLimited<GasMultiResponse>(res);
+}
+
+export interface TokenHistoryParams {
+  id?: string;
+  hours?: number;
+  ref?: string;
+}
+
+export function buildTokenHistoryUrl(
+  params: TokenHistoryParams = {},
+  baseUrl = SIGNALS_BASE,
+): string {
+  const url = new URL("/v1/token/history", baseUrl);
+  if (params.id) url.searchParams.set("id", params.id);
+  if (params.hours != null) url.searchParams.set("hours", String(params.hours));
+  if (params.ref) url.searchParams.set("ref", params.ref);
+  return url.toString();
+}
+
+export async function fetchTokenHistory(
+  params: TokenHistoryParams = {},
+  options: TokenVerdictClientOptions = {},
+): Promise<TokenHistoryResponse> {
+  const baseFetch = options.fetchFn ?? globalThis.fetch.bind(globalThis);
+  const fetchFn =
+    options.hardenFetch === false
+      ? baseFetch
+      : createSafeFetch(baseFetch, options.safeFetch);
+  const target = buildTokenHistoryUrl(params, options.baseUrl);
+  const res = await fetchFn(target, { method: "GET" });
+  if (!res.ok) {
+    throw new Error(`Token history failed: HTTP ${res.status}`);
+  }
+  return await readResponseJsonLimited<TokenHistoryResponse>(res);
+}
+
+export interface SellerVetParams {
+  url: string;
+  ref?: string;
+}
+
+export function buildSellerVetUrl(
+  params: SellerVetParams,
+  baseUrl = PATHMINT_BASE,
+): string {
+  const url = new URL("/v1/seller/vet", baseUrl);
+  url.searchParams.set("url", params.url);
+  if (params.ref) url.searchParams.set("ref", params.ref);
+  return url.toString();
+}
+
+export async function fetchSellerVet(
+  params: SellerVetParams,
+  options: TokenVerdictClientOptions = {},
+): Promise<SellerVetResponse> {
+  const baseFetch = options.fetchFn ?? globalThis.fetch.bind(globalThis);
+  const fetchFn =
+    options.hardenFetch === false
+      ? baseFetch
+      : createSafeFetch(baseFetch, options.safeFetch);
+  const target = buildSellerVetUrl(
+    params,
+    options.pathmintBaseUrl ?? PATHMINT_BASE,
+  );
+  const res = await fetchFn(target, { method: "GET" });
+  if (!res.ok) {
+    throw new Error(`Seller vet failed: HTTP ${res.status}`);
+  }
+  return await readResponseJsonLimited<SellerVetResponse>(res);
 }
