@@ -89,6 +89,12 @@ services:
 
 Pathmint tools (from [`/v1/agent-tools.json`](https://pathmint.edge.report/v1/agent-tools.json)): `ping_x402_before_pay` ($0.01), listing check, seller payments, pay-clearance (stake ≥ $0.50), live-seller compile, Messari gate. Edge Signals MCP tools include `token_verdict_before_buy` and `token_risk_before_buy`. Newer MCP tools: Edge Signals `trade_preflight` ($0.05), `gas_multi_chain` ($0.003), `token_price_history` ($0.003), and the free `edge_signals_market_pulse`; Pathmint `pathmint_seller_vet` ($0.08) and the free `pathmint_probe_basic`.
 
+### How paid MCP calls work
+
+Free preview tools answer immediately with **no payment**: `edge_signals_market_pulse` on [Edge Signals](https://signals.edge.report/mcp?ref=edge-signals-kits) and `pathmint_probe_basic` on [Pathmint](https://pathmint.edge.report/mcp?ref=edge-signals-kits).
+
+Paid MCP tools do **not** settle USDC inside Claude or Cursor by themselves. When you invoke a paid tool without an attached x402 payer, the host still gets a normal tool result that includes the HTTP **`pay_url`**, quoted price, and x402 payment requirements (USDC on Base)—not the paid JSON body. To fetch paid results end-to-end, pair the underlying HTTP route with an x402-capable client such as [`@x402/fetch`](https://www.npmjs.com/package/@x402/fetch) or the scripts in [`quickstarts/`](quickstarts/).
+
 ## Quick start
 
 ```bash
