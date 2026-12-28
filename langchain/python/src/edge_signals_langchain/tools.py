@@ -7,10 +7,15 @@ from langchain_core.tools import StructuredTool
 
 from .client import (
     HttpGet,
+    HttpPost,
     fetch_gas_multi,
+    fetch_live_seller_compile,
+    fetch_merchant_truth_compile,
+    fetch_pay_clearance_compile,
     fetch_seller_vet,
     fetch_token_history,
     fetch_token_verdict,
+    fetch_token_verdict_batch,
     fetch_trade_preflight,
 )
 
@@ -109,5 +114,104 @@ def create_seller_vet_tool(
         description=(
             "Paid Pathmint seller vet (x402 ~$0.08 USDC on Base): "
             "TRUSTED|CAUTION|FAIL score 0–100 for an x402 endpoint URL."
+        ),
+    )
+
+
+def create_token_verdict_batch_tool(
+    http_get: HttpGet,
+    *,
+    name: str = "edge_signals_token_verdict_batch",
+) -> StructuredTool:
+    def _run(tokens: str, chain: str = "base") -> str:
+        out = fetch_token_verdict_batch(tokens, chain=chain, http_get=http_get)
+        return json.dumps(out.model_dump())
+
+    return StructuredTool.from_function(
+        func=_run,
+        name=name,
+        description=(
+            "Paid Edge Signals batch token verdict (x402 ~$0.16 USDC on Base): "
+            "graded due-diligence for 2–20 ERC-20 contracts in one call."
+        ),
+    )
+
+
+def create_pay_clearance_compile_tool(
+    http_post: HttpPost,
+    *,
+    name: str = "pathmint_x402_pay_clearance_compile",
+) -> StructuredTool:
+    def _run(
+        pay_to: str | None = None,
+        amount_usd: float | None = None,
+        lookback_days: int | None = None,
+    ) -> str:
+        body: dict[str, Any] = {}
+        if pay_to:
+            body["payTo"] = pay_to
+        if amount_usd is not None:
+            body["amountUsd"] = amount_usd
+        if lookback_days is not None:
+            body["lookbackDays"] = lookback_days
+        out = fetch_pay_clearance_compile(body, http_post=http_post)
+        return json.dumps(out.model_dump())
+
+    return StructuredTool.from_function(
+        func=_run,
+        name=name,
+        description=(
+            "Paid Pathmint pay-clearance compile (x402 ~$0.25 USDC on Base): "
+            "CLEAR|CAUTION|ABORT before sending USDC to an x402 payTo."
+        ),
+    )
+
+
+def create_live_seller_compile_tool(
+    http_post: HttpPost,
+    *,
+    name: str = "pathmint_x402_live_seller_compile",
+) -> StructuredTool:
+    def _run(
+        job: str,
+        amount_usd: float | None = None,
+        lookback_days: int | None = None,
+    ) -> str:
+        body: dict[str, Any] = {"job": job}
+        if amount_usd is not None:
+            body["amountUsd"] = amount_usd
+        if lookback_days is not None:
+            body["lookbackDays"] = lookback_days
+        out = fetch_live_seller_compile(body, http_post=http_post)
+        return json.dumps(out.model_dump())
+
+    return StructuredTool.from_function(
+        func=_run,
+        name=name,
+        description=(
+            "Paid Pathmint live-seller compile (x402 ~$0.35 USDC on Base): "
+            "up to 3 live x402 sellers for a job query."
+        ),
+    )
+
+
+def create_merchant_truth_compile_tool(
+    http_post: HttpPost,
+    *,
+    name: str = "pathmint_x402_merchant_truth_compile",
+) -> StructuredTool:
+    def _run(pay_to: str, lookback_days: int | None = None) -> str:
+        body: dict[str, Any] = {"payTo": pay_to}
+        if lookback_days is not None:
+            body["lookbackDays"] = lookback_days
+        out = fetch_merchant_truth_compile(body, http_post=http_post)
+        return json.dumps(out.model_dump())
+
+    return StructuredTool.from_function(
+        func=_run,
+        name=name,
+        description=(
+            "Paid Pathmint merchant-truth compile (x402 ~$0.55 USDC on Base): "
+            "outside USDC payers vs self-seed for one payTo wallet."
         ),
     )

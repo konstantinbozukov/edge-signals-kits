@@ -1,12 +1,16 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, Mapping
 from urllib.parse import urlencode
 
 from pydantic import BaseModel, Field
 
 from .read_response_json import read_response_json_limited
-from .safe_fetch import assert_allowed_base_url, create_safe_http_get
+from .safe_fetch import (
+    assert_allowed_base_url,
+    create_safe_http_get,
+    create_safe_http_post,
+)
 
 SIGNALS_BASE = "https://signals.edge.report"
 PATHMINT_BASE = "https://pathmint.edge.report"
@@ -15,7 +19,8 @@ EDGE_SIGNALS_KITS_REF = "edge-signals-kits"
 TokenVerdictBand = Literal["SAFE", "CAUTION", "AVOID"]
 TokenVerdictGrade = Literal["A", "B", "C", "D", "F"]
 
-HttpGet = Callable[[str], Any]
+HttpGet = Callable[..., Any]
+HttpPost = Callable[..., Any]
 
 
 TradePreflightVerdict = Literal["GO", "CAUTION", "BLOCK"]
@@ -38,6 +43,22 @@ class TokenHistoryResponse(BaseModel):
 class SellerVetResponse(BaseModel):
     verdict: SellerVetVerdict
     score: int = Field(ge=0, le=100)
+    model_config = {"extra": "allow"}
+
+
+class TokenVerdictBatchResponse(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+class PayClearanceCompileResponse(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+class LiveSellerCompileResponse(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+class MerchantTruthCompileResponse(BaseModel):
     model_config = {"extra": "allow"}
 
 
@@ -258,3 +279,155 @@ def fetch_seller_vet(
         allow_http_localhost=allow_http_localhost,
     )
     return SellerVetResponse.model_validate(payload)
+
+
+def _post_json(
+    url: str,
+    body: Mapping[str, Any],
+    *,
+    http_post: HttpPost | None,
+    harden_http: bool = True,
+    allow_http_localhost: bool = False,
+) -> Any:
+    if http_post is None:
+        raise ValueError("http_post is required (use x402-enabled httpx in production)")
+
+    assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
+    poster = (
+        create_safe_http_post(http_post, allow_http_localhost=allow_http_localhost)
+        if harden_http
+        else http_post
+    )
+
+    response = poster(url, json=dict(body))
+
+    status = getattr(response, "status_code", None)
+    if status is not None and status >= 400:
+        raise RuntimeError(f"HTTP {status}")
+
+    if isinstance(response, dict):
+        return response
+    return read_response_json_limited(response)
+
+
+def build_token_verdict_batch_url(
+    tokens: str | list[str],
+    *,
+    chain: str = "base",
+    ref: str | None = None,
+    base_url: str = SIGNALS_BASE,
+) -> str:
+    token_str = tokens if isinstance(tokens, str) else ",".join(tokens)
+    params: dict[str, str] = {"tokens": token_str, "chain": chain}
+    if ref:
+        params["ref"] = ref
+    return f"{base_url.rstrip('/')}/v1/token-verdict/batch?{urlencode(params)}"
+
+
+def fetch_token_verdict_batch(
+    tokens: str | list[str],
+    *,
+    chain: str = "base",
+    ref: str | None = None,
+    http_get: HttpGet | None = None,
+    base_url: str = SIGNALS_BASE,
+    harden_http: bool = True,
+    allow_http_localhost: bool = False,
+) -> TokenVerdictBatchResponse:
+    url = build_token_verdict_batch_url(
+        tokens, chain=chain, ref=ref, base_url=base_url
+    )
+    payload = _get_json(
+        url,
+        http_get=http_get,
+        harden_http=harden_http,
+        allow_http_localhost=allow_http_localhost,
+    )
+    return TokenVerdictBatchResponse.model_validate(payload)
+
+
+def build_pay_clearance_compile_url(
+    *,
+    ref: str | None = None,
+    base_url: str = PATHMINT_BASE,
+) -> str:
+    query = f"?{urlencode({'ref': ref})}" if ref else ""
+    return f"{base_url.rstrip('/')}/v1/paths/x402-pay-clearance/compile{query}"
+
+
+def fetch_pay_clearance_compile(
+    body: Mapping[str, Any],
+    *,
+    ref: str | None = None,
+    http_post: HttpPost | None = None,
+    pathmint_base_url: str = PATHMINT_BASE,
+    harden_http: bool = True,
+    allow_http_localhost: bool = False,
+) -> PayClearanceCompileResponse:
+    url = build_pay_clearance_compile_url(ref=ref, base_url=pathmint_base_url)
+    payload = _post_json(
+        url,
+        body,
+        http_post=http_post,
+        harden_http=harden_http,
+        allow_http_localhost=allow_http_localhost,
+    )
+    return PayClearanceCompileResponse.model_validate(payload)
+
+
+def build_live_seller_compile_url(
+    *,
+    ref: str | None = None,
+    base_url: str = PATHMINT_BASE,
+) -> str:
+    query = f"?{urlencode({'ref': ref})}" if ref else ""
+    return f"{base_url.rstrip('/')}/v1/paths/x402-live-seller/compile{query}"
+
+
+def fetch_live_seller_compile(
+    body: Mapping[str, Any],
+    *,
+    ref: str | None = None,
+    http_post: HttpPost | None = None,
+    pathmint_base_url: str = PATHMINT_BASE,
+    harden_http: bool = True,
+    allow_http_localhost: bool = False,
+) -> LiveSellerCompileResponse:
+    url = build_live_seller_compile_url(ref=ref, base_url=pathmint_base_url)
+    payload = _post_json(
+        url,
+        body,
+        http_post=http_post,
+        harden_http=harden_http,
+        allow_http_localhost=allow_http_localhost,
+    )
+    return LiveSellerCompileResponse.model_validate(payload)
+
+
+def build_merchant_truth_compile_url(
+    *,
+    ref: str | None = None,
+    base_url: str = PATHMINT_BASE,
+) -> str:
+    query = f"?{urlencode({'ref': ref})}" if ref else ""
+    return f"{base_url.rstrip('/')}/v1/paths/x402-merchant-truth/compile{query}"
+
+
+def fetch_merchant_truth_compile(
+    body: Mapping[str, Any],
+    *,
+    ref: str | None = None,
+    http_post: HttpPost | None = None,
+    pathmint_base_url: str = PATHMINT_BASE,
+    harden_http: bool = True,
+    allow_http_localhost: bool = False,
+) -> MerchantTruthCompileResponse:
+    url = build_merchant_truth_compile_url(ref=ref, base_url=pathmint_base_url)
+    payload = _post_json(
+        url,
+        body,
+        http_post=http_post,
+        harden_http=harden_http,
+        allow_http_localhost=allow_http_localhost,
+    )
+    return MerchantTruthCompileResponse.model_validate(payload)

@@ -1,6 +1,10 @@
 from edge_signals_tool import (
+    EdgeSignalsTokenVerdictBatchTool,
     EdgeSignalsTokenVerdictTool,
     EdgeSignalsTradePreflightTool,
+    PathmintLiveSellerCompileTool,
+    PathmintMerchantTruthCompileTool,
+    PathmintPayClearanceCompileTool,
     PathmintSellerVetTool,
 )
 
@@ -46,3 +50,38 @@ def test_seller_vet_tool_mock():
     )
     out = tool.run("https://signals.edge.report/v1/token-verdict")
     assert "FAIL" in out
+
+
+def test_token_verdict_batch_tool_mock():
+    t1 = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+    t2 = "0x4200000000000000000000000000000000000006"
+    seen: list[str] = []
+
+    def getter(url: str):
+        seen.append(url)
+        return Resp()
+
+    tool = EdgeSignalsTokenVerdictBatchTool(http_get=getter)
+    tool.run(f"{t1},{t2}")
+    assert "token-verdict/batch" in seen[0]
+    assert "tokens=" in seen[0]
+
+
+def test_pathmint_compile_tools_mock():
+    posts: list[tuple[str, dict]] = []
+
+    def poster(url: str, json=None, **kwargs):
+        posts.append((url, json))
+        return type("R", (), {"status_code": 200, "json": lambda self: {"ok": True}})()
+
+    pay = PathmintPayClearanceCompileTool(http_post=poster)
+    pay.run(pay_to="0x0000000000000000000000000000000000000001", amount_usd=5.0)
+    assert "pay-clearance/compile" in posts[0][0]
+
+    live = PathmintLiveSellerCompileTool(http_post=poster)
+    live.run("wallet")
+    assert "live-seller/compile" in posts[1][0]
+
+    truth = PathmintMerchantTruthCompileTool(http_post=poster)
+    truth.run("0x0000000000000000000000000000000000000001")
+    assert "merchant-truth/compile" in posts[2][0]

@@ -1,12 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildLiveSellerCompileUrl,
+  buildMerchantTruthCompileUrl,
+  buildPayClearanceCompileUrl,
   buildSellerVetUrl,
+  buildTokenVerdictBatchUrl,
   buildTokenVerdictUrl,
   buildTradePreflightUrl,
   createTokenVerdictToolWithFetch,
   createTradePreflightTool,
+  fetchLiveSellerCompile,
+  fetchMerchantTruthCompile,
+  fetchPayClearanceCompile,
   fetchSellerVet,
   fetchTokenVerdict,
+  fetchTokenVerdictBatch,
   fetchTradePreflight,
 } from "../src/index.js";
 
@@ -93,6 +101,70 @@ describe("fetchSellerVet", () => {
     expect(fetchFn).toHaveBeenCalledWith(
       buildSellerVetUrl({ url: endpoint }),
       expect.objectContaining({ method: "GET" }),
+    );
+  });
+});
+
+describe("fetchTokenVerdictBatch", () => {
+  it("builds batch URL and GETs", async () => {
+    const t1 = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+    const t2 = "0x4200000000000000000000000000000000000006";
+    const fetchFn = vi.fn(async () =>
+      new Response(JSON.stringify({ count: 2 }), { status: 200 }),
+    );
+    await fetchTokenVerdictBatch({ tokens: [t1, t2] }, { fetchFn });
+    expect(fetchFn).toHaveBeenCalledWith(
+      buildTokenVerdictBatchUrl({ tokens: `${t1},${t2}` }),
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+});
+
+describe("Pathmint compile clients", () => {
+  const payTo = "0xE2520f1497ee47645072a6214304807BC3340D58";
+
+  it("POSTs pay-clearance compile JSON", async () => {
+    const fetchFn = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+    await fetchPayClearanceCompile(
+      { payTo, amountUsd: 5 },
+      { fetchFn },
+    );
+    expect(fetchFn).toHaveBeenCalledWith(
+      buildPayClearanceCompileUrl({}),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ payTo, amountUsd: 5 }),
+      }),
+    );
+  });
+
+  it("POSTs live-seller compile JSON", async () => {
+    const fetchFn = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+    await fetchLiveSellerCompile({ job: "wallet balance" }, { fetchFn });
+    expect(fetchFn).toHaveBeenCalledWith(
+      buildLiveSellerCompileUrl({}),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ job: "wallet balance" }),
+      }),
+    );
+  });
+
+  it("POSTs merchant-truth compile JSON", async () => {
+    const fetchFn = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+    await fetchMerchantTruthCompile({ payTo }, { fetchFn });
+    expect(fetchFn).toHaveBeenCalledWith(
+      buildMerchantTruthCompileUrl({}),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ payTo }),
+      }),
     );
   });
 });

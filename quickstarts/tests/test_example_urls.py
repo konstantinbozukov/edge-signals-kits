@@ -20,6 +20,14 @@ def test_new_quickstarts_include_ref():
         "seller_vet.mjs",
         "trade_preflight.py",
         "seller_vet.py",
+        "token_verdict_batch.mjs",
+        "token_verdict_batch.py",
+        "pay_clearance.mjs",
+        "pay_clearance.py",
+        "live_seller.mjs",
+        "live_seller.py",
+        "merchant_truth.mjs",
+        "merchant_truth.py",
     ):
         text = (ROOT / name).read_text()
         assert "ref=edge-signals-kits" in text
