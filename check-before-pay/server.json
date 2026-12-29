@@ -1,0 +1,41 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.konstantinbozukov/check-before-pay",
+  "description": "Vet Pathmint x402 sellers and Edge Signals tokens before USDC payment on Base (library + MCP).",
+  "repository": {
+    "url": "https://github.com/konstantinbozukov/edge-signals-kits",
+    "source": "github",
+    "subfolder": "check-before-pay"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@konstantinbozukov/check-before-pay",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "check-before-pay-mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "X402_PAYER_PRIVATE_KEY",
+          "description": "Optional Base wallet private key for x402 USDC payments. Use a dedicated low-balance wallet. Never commit.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "CHECK_BEFORE_PAY_MAX_SPEND_USDC",
+          "description": "Hard ceiling on USDC spend per tool call; tool maxSpendUsdc cannot exceed this value.",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

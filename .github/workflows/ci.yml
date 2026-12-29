@@ -127,3 +127,20 @@ jobs:
       - run: pip install pytest ruff
       - run: ruff check scripts tests
       - run: pytest tests -q
+
+  check-before-pay:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: check-before-pay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npm run lint
+      - run: npm run validate:server-json
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:pack
