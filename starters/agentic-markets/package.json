@@ -1,6 +1,6 @@
 {
   "name": "@konstantinbozukov/agentic-markets-starter",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "description": "ETHGlobal Agentic Markets hackathon starter — x402 payments with hard spend caps and Edge Signals Token Verdict",
   "type": "module",
   "main": "dist/index.js",

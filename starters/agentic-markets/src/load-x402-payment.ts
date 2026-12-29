@@ -10,9 +10,7 @@ export async function createCappedPaymentFetch(
 ): Promise<FetchLike> {
   const { privateKeyToAccount } = await import("viem/accounts");
   const { x402Client, wrapFetchWithPayment } = await import("@x402/fetch");
-  const { registerExactEvmScheme } = await import(
-    "@x402/evm/exact/client/register"
-  );
+  const { registerExactEvmScheme } = await import("@x402/evm/exact/client");
 
   const cappedFetch = createCappedBaseFetch(spendCap);
   const client = registerExactEvmScheme(new x402Client(), {

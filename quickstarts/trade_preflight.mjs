@@ -1,7 +1,7 @@
 /** Trade preflight (~$0.05) — set X402_PAYER_PRIVATE_KEY. Never commit keys. */
 import { privateKeyToAccount } from "viem/accounts";
 import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
-import { registerExactEvmScheme } from "@x402/evm/exact/client/register";
+import { registerExactEvmScheme } from "@x402/evm/exact/client";
 import { createSafeFetch } from "../shared/ts/safe-fetch.mjs";
 
 const pk = process.env.X402_PAYER_PRIVATE_KEY ?? process.env.EDGE_SIGNALS_PAYER_PRIVATE_KEY;
