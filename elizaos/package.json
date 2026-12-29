@@ -1,6 +1,6 @@
 {
   "name": "@konstantinbozukov/plugin-edge-signals",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "ElizaOS plugin that pays for Edge Signals token verdict via x402 USDC on Base before swap-related actions.",
   "keywords": [
     "elizaos",
@@ -22,12 +22,13 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
+    "test:pack": "node scripts/test-pack.mjs",
     "lint": "tsc --noEmit"
   },
   "peerDependencies": {
     "@elizaos/core": ">=2.0.0"
   },
-  "optionalDependencies": {
+  "dependencies": {
     "@x402/evm": "^2.31.0",
     "@x402/fetch": "^2.31.0",
     "viem": "^2.31.0"
