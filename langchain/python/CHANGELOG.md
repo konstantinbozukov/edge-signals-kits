@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- **Bugfix:** **PyPI 0.1.2 raised `ValidationError` after payment** because models required `verdict` while shops return `preflight_verdict` and `vet_verdict`. Upgrade from 0.1.2 is strongly recommended.
+- Pydantic models use shop field names; `verdict` is a computed alias. Tool output includes both via `model_dump()`.
+- `ResponseParseError` attaches the raw body when parsing fails after HTTP 200.
+- OpenAPI example fixture tests.
+
 ## 0.1.2
 
 Compared to **PyPI 0.1.1**, this release ships code already on `main` from PR #27 (merged 2026-12-24) that was never published:

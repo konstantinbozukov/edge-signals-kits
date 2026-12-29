@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- **Bugfix:** Parse live shop fields `preflight_verdict` (trade preflight) and `vet_verdict` (seller vet). Keep `verdict` as a runtime alias for 0.1.2 callers; LangChain tools JSON still includes both the shop field and the alias.
+- Align TS types with OpenAPI for gas multi and token history (`query`, `baseFeePerGasGwei`, etc.).
+- `ResponseParseError` carries the raw HTTP 200 body when validation/normalization fails.
+- Tests use public OpenAPI example payloads (`shared/fixtures/openapi-examples.json`).
+- npm **0.1.2** was never published; install **0.1.3** (or stay on 0.1.1 until you upgrade).
+
 ## 0.1.2
 
 Compared to **npm 0.1.1**, this release ships code already on `main` from PR #27 (merged 2026-12-24) that was never published:

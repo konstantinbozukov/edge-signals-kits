@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- **Bugfix:** `fetchTradePreflight` / `fetchSellerVet` parse `preflight_verdict` and `vet_verdict` from live shops; `verdict` remains a runtime alias.
+- OpenAPI-aligned response types; `ResponseParseError` includes raw payload on parse failure.
+- OpenAPI example fixture tests.
+- npm **0.1.2** was never published.
+
 ## 0.1.2
 
 Compared to **npm 0.1.1**, this release ships PR #27 client helpers (merged 2026-12-24) that were never published:

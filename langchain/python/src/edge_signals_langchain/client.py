@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from typing import Any, Callable, Literal
+
 from urllib.parse import urlencode
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from .read_response_json import read_response_json_limited
+from .response_parse import ResponseParseError, model_from_payload
 from .safe_fetch import assert_allowed_base_url, create_safe_http_get
 
 SIGNALS_BASE = "https://signals.edge.report"
@@ -23,8 +25,22 @@ SellerVetVerdict = Literal["TRUSTED", "CAUTION", "FAIL"]
 
 
 class TradePreflightResponse(BaseModel):
-    verdict: TradePreflightVerdict
+    preflight_verdict: TradePreflightVerdict
     model_config = {"extra": "allow"}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy_verdict_field(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("preflight_verdict") is None:
+            legacy = data.get("verdict")
+            if legacy is not None:
+                return {**data, "preflight_verdict": legacy}
+        return data
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def verdict(self) -> TradePreflightVerdict:
+        return self.preflight_verdict
 
 
 class GasMultiResponse(BaseModel):
@@ -36,9 +52,24 @@ class TokenHistoryResponse(BaseModel):
 
 
 class SellerVetResponse(BaseModel):
-    verdict: SellerVetVerdict
+    vet_verdict: SellerVetVerdict
     score: int = Field(ge=0, le=100)
+    flags: list[str] = Field(default_factory=list)
     model_config = {"extra": "allow"}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy_verdict_field(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("vet_verdict") is None:
+            legacy = data.get("verdict")
+            if legacy is not None:
+                return {**data, "vet_verdict": legacy}
+        return data
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def verdict(self) -> SellerVetVerdict:
+        return self.vet_verdict
 
 
 class TokenVerdictResponse(BaseModel):
@@ -86,7 +117,7 @@ def fetch_token_verdict(
     else:
         payload = read_response_json_limited(response)
 
-    return TokenVerdictResponse.model_validate(payload)
+    return model_from_payload(TokenVerdictResponse, payload)
 
 
 def _get_json(
@@ -152,7 +183,7 @@ def fetch_trade_preflight(
         harden_http=harden_http,
         allow_http_localhost=allow_http_localhost,
     )
-    return TradePreflightResponse.model_validate(payload)
+    return model_from_payload(TradePreflightResponse, payload)
 
 
 def build_gas_multi_url(
@@ -186,7 +217,7 @@ def fetch_gas_multi(
         harden_http=harden_http,
         allow_http_localhost=allow_http_localhost,
     )
-    return GasMultiResponse.model_validate(payload)
+    return model_from_payload(GasMultiResponse, payload)
 
 
 def build_token_history_url(
@@ -224,7 +255,7 @@ def fetch_token_history(
         harden_http=harden_http,
         allow_http_localhost=allow_http_localhost,
     )
-    return TokenHistoryResponse.model_validate(payload)
+    return model_from_payload(TokenHistoryResponse, payload)
 
 
 def build_seller_vet_url(
@@ -257,4 +288,4 @@ def fetch_seller_vet(
         harden_http=harden_http,
         allow_http_localhost=allow_http_localhost,
     )
-    return SellerVetResponse.model_validate(payload)
+    return model_from_payload(SellerVetResponse, payload)
