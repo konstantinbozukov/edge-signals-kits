@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+
+Compared to **npm 0.1.1**, this release ships PR #27 client helpers (merged 2026-12-24) that were never published:
+
+- **HTTP clients** (use the plugin’s x402 fetch via `setEdgeSignalsFetch` / `X402_PAYER_PRIVATE_KEY`): `fetchTradePreflight` (~**$0.05** USDC), `fetchGasMulti` (~**$0.003**), `fetchTokenHistory` (~**$0.003**), `fetchSellerVet` (~**$0.08**), plus matching `build*Url` helpers and `PATHMINT_BASE`.
+- **Plugin surface unchanged**: still only `TOKEN_VERDICT_BEFORE_SWAP` action and `EDGE_SIGNALS_TOKEN_VERDICT` provider (~$0.01 Token Verdict).
+- npm discovery metadata: keywords and description.
+
+Additive exports only — no breaking changes for 0.1.1 importers.
+
 ## 0.1.1
 
 - Wrap x402 payment fetch with shared safe-fetch (no redirects, HTTPS-only, payment header host binding).
