@@ -41,7 +41,7 @@ Do not treat `pass` as permission to skip human policy or other controls.
 
 ## Payment
 
-- **Library:** pass your own `wrapFetchWithPayment` `fetchFn` (you hold keys).
+- **Library:** pass `createPayingFetch: (transport) => wrapFetchWithPayment(transport, client)` so the library keeps budget enforcement inside the payment stack (you hold keys).
 - **MCP:** set `X402_PAYER_PRIVATE_KEY` in the server environment (dedicated low-balance wallet). Optional `CHECK_BEFORE_PAY_MAX_SPEND_USDC` ceiling.
 
 ```bash

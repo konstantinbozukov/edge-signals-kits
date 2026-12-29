@@ -1,6 +1,7 @@
 {
   "name": "@konstantinbozukov/check-before-pay",
   "version": "0.1.0",
+  "mcpName": "io.github.konstantinbozukov/check-before-pay",
   "description": "Check before you pay: combine Pathmint seller vet / pay-clearance and Edge Signals token verdict / risk for AI agents (library + MCP stdio)",
   "type": "module",
   "main": "./dist/index.js",
@@ -28,17 +29,19 @@
     "build": "tsup",
     "test": "vitest run",
     "test:pack": "node scripts/test-pack.mjs",
+    "validate:server-json": "node scripts/validate-server-json.mjs",
     "lint": "tsc --noEmit",
     "mcp": "node dist/mcp-server.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "@x402/evm": "^2.31.0",
-    "@x402/fetch": "^2.31.0",
+    "@x402/evm": "^2.35.0",
+    "@x402/fetch": "^2.35.0",
     "viem": "^2.31.0",
     "zod": "^3.24.0"
   },
   "devDependencies": {
+    "ajv": "^8.17.1",
     "@types/node": "^22.10.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",

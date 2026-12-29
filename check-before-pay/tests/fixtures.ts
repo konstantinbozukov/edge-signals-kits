@@ -1,5 +1,7 @@
 /** Live OpenAPI `example` payloads (Pathmint + Edge Signals). */
 
+import { BASE_CHAIN_EIP155, BASE_USDC_ASSET } from "../src/catalog.js";
+
 export const PATHMINT_SELLER_VET_EXAMPLE = {
   ok: true,
   shop: "pathmint",
@@ -38,15 +40,47 @@ export const EDGE_TOKEN_RISK_EXAMPLE = {
   summary: "OK — no critical honeypot/blacklist/sell-lock flags from scanner",
 } as const;
 
-export function x402AcceptBody(amountUsd: number) {
+const DEFAULT_PAY_TO = "0x0000000000000000000000000000000000000001";
+const USDC_EXTRA = { name: "USD Coin", version: "2" } as const;
+
+export function x402AcceptBody(
+  amountUsd: number,
+  opts?: {
+    payTo?: string;
+    network?: string;
+    asset?: string;
+    extraAccepts?: Array<{
+      amountUsd: number;
+      network?: string;
+      asset?: string;
+      payTo?: string;
+    }>;
+  },
+) {
   const atomic = BigInt(Math.round(amountUsd * 1_000_000));
+  const accept = {
+    scheme: "exact" as const,
+    amount: atomic.toString(),
+    network: opts?.network ?? BASE_CHAIN_EIP155,
+    asset: opts?.asset ?? BASE_USDC_ASSET,
+    payTo: opts?.payTo ?? DEFAULT_PAY_TO,
+    maxTimeoutSeconds: 300,
+    extra: { ...USDC_EXTRA },
+  };
+  const extraAccepts = (opts?.extraAccepts ?? []).map((e) => {
+    const a = BigInt(Math.round(e.amountUsd * 1_000_000));
+    return {
+      scheme: "exact" as const,
+      amount: a.toString(),
+      network: e.network ?? BASE_CHAIN_EIP155,
+      asset: e.asset ?? BASE_USDC_ASSET,
+      payTo: e.payTo ?? DEFAULT_PAY_TO,
+      maxTimeoutSeconds: 300,
+      extra: { ...USDC_EXTRA },
+    };
+  });
   return {
-    accepts: [
-      {
-        amount: atomic.toString(),
-        network: "eip155:8453",
-        asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-      },
-    ],
+    x402Version: 1 as const,
+    accepts: [accept, ...extraAccepts],
   };
 }

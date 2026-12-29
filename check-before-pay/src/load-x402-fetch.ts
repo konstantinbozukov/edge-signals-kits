@@ -11,9 +11,7 @@ export async function wrapTransportWithX402(
   try {
     const { privateKeyToAccount } = await import("viem/accounts");
     const { x402Client, wrapFetchWithPayment } = await import("@x402/fetch");
-    const { registerExactEvmScheme } = await import(
-      "@x402/evm/exact/client/register"
-    );
+    const { registerExactEvmScheme } = await import("@x402/evm/exact/client");
     const client = registerExactEvmScheme(new x402Client(), {
       signer: privateKeyToAccount(privateKey as `0x${string}`),
     });

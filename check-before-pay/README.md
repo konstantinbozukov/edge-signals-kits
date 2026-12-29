@@ -36,7 +36,7 @@ console.log(result.outcome, result.actualSpendUsd, result.reasons);
 
 **Seller URLs are never fetched with the payment-capable client** — only plain `fetch` probes the seller for an optional 402 body. The paying client is restricted to Pathmint and Edge Signals hostnames.
 
-Without `fetchFn`, you get `outcome: "payment_required"`, **estimatedSpendUsd**, and setup steps — never a fake pass.
+Without `createPayingFetch` (or `X402_PAYER_PRIVATE_KEY` in MCP), you get `outcome: "payment_required"`, **estimatedSpendUsd**, and setup steps — never a fake pass.
 
 ## MCP (stdio)
 

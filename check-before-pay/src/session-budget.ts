@@ -10,6 +10,7 @@ export class BudgetRefusalError extends Error {
 /** Hard total USDC budget for one checkBeforePay invocation. */
 export class SessionBudget {
   private spentUsdc = 0;
+  private spendOutcomeUncertain = false;
 
   constructor(public readonly maxTotalUsdc: number) {
     if (!Number.isFinite(maxTotalUsdc) || maxTotalUsdc <= 0) {
@@ -23,6 +24,14 @@ export class SessionBudget {
 
   get remainingUsdc(): number {
     return Math.max(0, this.maxTotalUsdc - this.spentUsdc);
+  }
+
+  get paymentSpendUncertain(): boolean {
+    return this.spendOutcomeUncertain;
+  }
+
+  markPaymentSpendUncertain(): void {
+    this.spendOutcomeUncertain = true;
   }
 
   assertCanPay(quotedUsdc: number, label: string): void {

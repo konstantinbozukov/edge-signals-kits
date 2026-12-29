@@ -15,11 +15,17 @@ import {
 const SELLER = "https://api.example.com/paid";
 const TOKEN = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
 function shopHandlers(
   handlers: Record<string, (url: string, init?: RequestInit) => Response | Promise<Response>>,
 ) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input.toString();
+    const url = requestUrl(input);
     for (const [prefix, fn] of Object.entries(handlers)) {
       if (url.includes(prefix)) return fn(url, init);
     }
@@ -149,7 +155,7 @@ describe("checkBeforePay", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
+        const url = requestUrl(input);
         if (url.includes("pathmint.edge.report")) {
           payingUrls.push(url);
         }
@@ -173,7 +179,15 @@ describe("checkBeforePay", () => {
       payingOptions(),
     );
 
-    expect(payingUrls.some((u) => u.includes("api.example.com"))).toBe(false);
+    expect(
+      payingUrls.some((u) => {
+        try {
+          return new URL(u).hostname === "api.example.com";
+        } catch {
+          return false;
+        }
+      }),
+    ).toBe(false);
   });
 
   it("passes with OpenAPI seller vet TRUSTED fixture", async () => {
@@ -184,7 +198,7 @@ describe("checkBeforePay", () => {
       payingOptions(),
     );
     expect(out.outcome).toBe("pass");
-    expect(out.actualSpendUsd).toBeCloseTo(0.08, 4);
+    expect(out.actualSpendUsd).toBe(0);
   });
 
   it("warns with OpenAPI CAUTION fixture", async () => {
@@ -235,13 +249,16 @@ describe("checkBeforePay", () => {
 
   it("unknown on timeout", async () => {
     const fetchFn = vi.fn(
-      (_input: RequestInfo | URL, init?: RequestInit) =>
+      (input: RequestInfo | URL, init?: RequestInit) =>
         new Promise<Response>((resolve, reject) => {
+          const signal =
+            init?.signal ??
+            (input instanceof Request ? input.signal : undefined);
           const timer = setTimeout(
             () => resolve(new Response("{}", { status: 200 })),
             500,
           );
-          init?.signal?.addEventListener("abort", () => {
+          signal?.addEventListener("abort", () => {
             clearTimeout(timer);
             reject(new DOMException("Aborted", "AbortError"));
           });
@@ -324,7 +341,7 @@ describe("checkBeforePay", () => {
       payingOptions(),
     );
     expect(out.outcome).toBe("pass");
-    expect(out.actualSpendUsd).toBeCloseTo(0.001, 4);
+    expect(out.actualSpendUsd).toBe(0);
   });
 
   it("does not throw when pay-clearance quote fails", async () => {
@@ -398,9 +415,9 @@ describe("pay-clearance verdict aliases", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
+        const url = requestUrl(input);
         if (url.includes("api.example.com")) {
-          return new Response(JSON.stringify({ x: 1 }), {
+          return new Response(JSON.stringify(x402AcceptBody(0.01)), {
             status: 402,
             headers: { "content-type": "application/json" },
           });

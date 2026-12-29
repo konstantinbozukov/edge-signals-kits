@@ -54,6 +54,19 @@ export interface SafeFetchOptions {
   allowHttpLocalhost?: boolean;
 }
 
+function mergeRequestHeaders(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Headers {
+  const headers = new Headers(
+    input instanceof Request ? input.headers : undefined,
+  );
+  if (init?.headers) {
+    new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+  }
+  return headers;
+}
+
 export function createSafeFetch(
   fetchFn: FetchLike,
   options: SafeFetchOptions = {},
@@ -64,7 +77,7 @@ export function createSafeFetch(
     const url = resolveRequestUrl(input);
     assertAllowedBaseUrl(url, options.allowHttpLocalhost);
 
-    const headers = new Headers(init?.headers);
+    const headers = mergeRequestHeaders(input, init);
     const host = url.hostname;
 
     if (hasPaymentHeaders(headers)) {
@@ -75,11 +88,13 @@ export function createSafeFetch(
       }
     }
 
-    const res = await fetchFn(input, {
+    const request = new Request(input, {
       ...init,
       redirect: "manual",
       headers,
     });
+
+    const res = await fetchFn(request);
 
     if (res.status >= 300 && res.status < 400) {
       throw new SafeFetchError(
