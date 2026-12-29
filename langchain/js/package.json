@@ -1,7 +1,20 @@
 {
   "name": "@konstantinbozukov/edge-signals-langchain",
-  "version": "0.1.1",
-  "description": "LangChain/LangGraph tools for Edge Signals Token Verdict (x402)",
+  "version": "0.1.2",
+  "description": "LangChain tools for x402-paid Edge Signals on Base (USDC): token verdict, trade preflight, gas, token history, and Pathmint seller vet.",
+  "keywords": [
+    "langchain",
+    "langgraph",
+    "x402",
+    "agent",
+    "ai-agents",
+    "base",
+    "usdc",
+    "token-verdict",
+    "token-risk",
+    "gas",
+    "crypto"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

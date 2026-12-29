@@ -1,7 +1,18 @@
 {
   "name": "@konstantinbozukov/plugin-edge-signals",
-  "version": "0.1.1",
-  "description": "ElizaOS plugin: Token Verdict before swaps (Edge Signals x402)",
+  "version": "0.1.2",
+  "description": "ElizaOS plugin that pays for Edge Signals token verdict via x402 USDC on Base before swap-related actions.",
+  "keywords": [
+    "elizaos",
+    "elizaos-plugin",
+    "plugin",
+    "x402",
+    "agent",
+    "base",
+    "usdc",
+    "token-verdict",
+    "crypto"
+  ],
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
