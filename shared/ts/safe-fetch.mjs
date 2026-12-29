@@ -37,6 +37,44 @@ function stripPaymentHeaders(headers) {
   for (const name of PAYMENT_HEADER_NAMES) headers.delete(name);
 }
 
+function mergeRequestHeaders(input, init) {
+  const headers = new Headers();
+  if (input instanceof Request) {
+    input.headers.forEach((value, key) => headers.append(key, value));
+  }
+  if (init?.headers) {
+    new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+  }
+  return headers;
+}
+
+function buildSafeFetchInit(input, init, headers) {
+  const safeInit = {
+    ...init,
+    redirect: "manual",
+    headers,
+  };
+  if (input instanceof Request) {
+    if (safeInit.method === undefined) safeInit.method = input.method;
+    if (safeInit.signal === undefined) safeInit.signal = input.signal;
+    if (safeInit.credentials === undefined) safeInit.credentials = input.credentials;
+    if (safeInit.cache === undefined) safeInit.cache = input.cache;
+    if (safeInit.mode === undefined) safeInit.mode = input.mode;
+    if (safeInit.integrity === undefined) safeInit.integrity = input.integrity;
+    if (safeInit.keepalive === undefined) safeInit.keepalive = input.keepalive;
+    if (safeInit.referrer === undefined) safeInit.referrer = input.referrer;
+    if (safeInit.referrerPolicy === undefined) {
+      safeInit.referrerPolicy = input.referrerPolicy;
+    }
+    if (init?.body !== undefined) {
+      safeInit.body = init.body;
+    } else {
+      delete safeInit.body;
+    }
+  }
+  return safeInit;
+}
+
 export function createSafeFetch(fetchFn, options = {}) {
   let paymentAllowedHost = null;
 
@@ -44,7 +82,7 @@ export function createSafeFetch(fetchFn, options = {}) {
     const url = resolveRequestUrl(input);
     assertAllowedBaseUrl(url, options.allowHttpLocalhost);
 
-    const headers = new Headers(init?.headers);
+    const headers = mergeRequestHeaders(input, init);
     const host = url.hostname;
 
     if (hasPaymentHeaders(headers)) {
@@ -55,11 +93,7 @@ export function createSafeFetch(fetchFn, options = {}) {
       }
     }
 
-    const res = await fetchFn(input, {
-      ...init,
-      redirect: "manual",
-      headers,
-    });
+    const res = await fetchFn(input, buildSafeFetchInit(input, init, headers));
 
     if (res.status >= 300 && res.status < 400) {
       throw new SafeFetchError(

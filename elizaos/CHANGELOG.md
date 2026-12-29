@@ -2,6 +2,8 @@
 
 ## 0.1.3
 
+- **Bugfix:** `loadX402Fetch` imported `registerExactEvmScheme` from `@x402/evm/exact/client/register`, which is not an exported path in `@x402/evm` 2.x (use `@x402/evm/exact/client`).
+- **Bugfix:** `createSafeFetch` dropped payment headers on x402 paid retries when only a signed `Request` was passed; align with LangChain JS safe-fetch merge behavior.
 - **Bugfix:** `fetchTradePreflight` / `fetchSellerVet` parse `preflight_verdict` and `vet_verdict` from live shops; `verdict` remains a runtime alias.
 - OpenAPI-aligned response types; `ResponseParseError` includes raw payload on parse failure.
 - OpenAPI example fixture tests.

@@ -14,20 +14,43 @@ LangChain tools and x402 HTTP clients for [Edge Signals](https://signals.edge.re
 
 Lower-level `fetch*` and `build*Url` helpers are exported for custom agents.
 
-## Quick start (Token Verdict)
+## Quick start (Token Verdict + trade preflight)
+
+Set **`X402_PAYER_PRIVATE_KEY`** (or `EDGE_SIGNALS_PAYER_PRIVATE_KEY`) to a Base wallet funded with USDC. Never commit keys.
 
 ```typescript
+import { privateKeyToAccount } from "viem/accounts";
 import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { registerExactEvmScheme } from "@x402/evm/exact/client";
 import {
   createSafeFetch,
   createTokenVerdictToolWithFetch,
   createTradePreflightTool,
 } from "@konstantinbozukov/edge-signals-langchain";
 
+function requirePayerPrivateKey(): `0x${string}` {
+  const key =
+    process.env.X402_PAYER_PRIVATE_KEY ??
+    process.env.EDGE_SIGNALS_PAYER_PRIVATE_KEY;
+  if (!key) {
+    throw new Error(
+      "Set X402_PAYER_PRIVATE_KEY (Base USDC wallet) before calling paid Edge Signals tools.",
+    );
+  }
+  return key as `0x${string}`;
+}
+
 // x402 v2: PAYMENT-SIGNATURE (v1 used X-PAYMENT). Use a safe base fetch (no redirects).
-const paidFetch = wrapFetchWithPayment(createSafeFetch(fetch), x402Client(/* wallet */));
-const verdict = createTokenVerdictToolWithFetch(createSafeFetch(paidFetch));
-const preflight = createTradePreflightTool({ fetchFn: createSafeFetch(paidFetch) });
+const x402 = registerExactEvmScheme(new x402Client(), {
+  signer: privateKeyToAccount(requirePayerPrivateKey()),
+});
+const paidFetch = wrapFetchWithPayment(createSafeFetch(fetch), x402);
+const safePaidFetch = createSafeFetch(paidFetch);
+
+const verdict = createTokenVerdictToolWithFetch(safePaidFetch);
+const preflight = createTradePreflightTool({ fetchFn: safePaidFetch });
 ```
+
+The `examples/paid-fetch-setup.ts` file mirrors this snippet and is typechecked with `npm run lint`.
 
 `npm run build && npm test`

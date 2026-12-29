@@ -30,7 +30,7 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit -p tsconfig.lint.json"
   },
   "peerDependencies": {
     "@langchain/core": ">=0.3.0"
@@ -41,8 +41,11 @@
   "devDependencies": {
     "@langchain/core": "^1.0.1",
     "@types/node": "^22.10.0",
+    "@x402/evm": "^2.35.0",
+    "@x402/fetch": "^2.35.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
+    "viem": "^2.58.16",
     "vitest": "^3.0.5"
   },
   "license": "MIT",

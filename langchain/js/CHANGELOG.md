@@ -2,6 +2,7 @@
 
 ## 0.1.3
 
+- **Bugfix:** `createSafeFetch` dropped `PAYMENT-SIGNATURE` on `@x402/fetch` paid retries (signed `Request` with no `init`). The documented double safe-fetch stack could loop on HTTP 402 instead of paying. Merges `Request` headers/method/body/signal with `init` before the inner fetch.
 - **Bugfix:** Parse live shop fields `preflight_verdict` (trade preflight) and `vet_verdict` (seller vet). Keep `verdict` as a runtime alias for 0.1.2 callers; LangChain tools JSON still includes both the shop field and the alias.
 - Align TS types with OpenAPI for gas multi and token history (`query`, `baseFeePerGasGwei`, etc.).
 - `ResponseParseError` carries the raw HTTP 200 body when validation/normalization fails.

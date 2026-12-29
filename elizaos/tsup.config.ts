@@ -9,7 +9,7 @@ export default defineConfig({
     "@elizaos/core",
     "@x402/fetch",
     "@x402/evm",
-    "@x402/evm/exact/client/register",
+    "@x402/evm/exact/client",
     "viem",
     "viem/accounts",
   ],
