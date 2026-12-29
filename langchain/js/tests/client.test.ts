@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildSellerVetUrl,
@@ -10,15 +13,17 @@ import {
   fetchTradePreflight,
 } from "../src/index.js";
 
-const sample = {
-  product: "edge-signals-token-verdict",
-  grade: "A",
-  band: "SAFE",
-  score: 92,
-  reasons: ["Listed on DEX"],
-  disclaimer: "Not financial advice.",
-  summary: "SAFE — grade A",
-};
+const OPENAPI_EXAMPLES = JSON.parse(
+  readFileSync(
+    resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../shared/fixtures/openapi-examples.json",
+    ),
+    "utf8",
+  ),
+) as Record<string, Record<string, unknown>>;
+
+const sample = OPENAPI_EXAMPLES.token_verdict;
 
 describe("fetchTokenVerdict", () => {
   it("calls injectable fetch and parses JSON", async () => {
@@ -50,7 +55,7 @@ describe("createTokenVerdictToolWithFetch", () => {
 });
 
 describe("fetchTradePreflight", () => {
-  const preflight = { verdict: "GO", summary: "ok" };
+  const preflight = OPENAPI_EXAMPLES.trade_preflight;
 
   it("calls injectable fetch", async () => {
     const token = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
@@ -58,6 +63,7 @@ describe("fetchTradePreflight", () => {
       new Response(JSON.stringify(preflight), { status: 200 }),
     );
     const out = await fetchTradePreflight({ token }, { fetchFn });
+    expect(out.preflight_verdict).toBe("GO");
     expect(out.verdict).toBe("GO");
     expect(fetchFn).toHaveBeenCalledWith(
       buildTradePreflightUrl({ token }),
@@ -67,10 +73,13 @@ describe("fetchTradePreflight", () => {
 });
 
 describe("createTradePreflightTool", () => {
-  it("returns GO from mocked HTTP", async () => {
+  it("returns preflight_verdict from mocked HTTP", async () => {
     const tool = createTradePreflightTool({
       fetchFn: async () =>
-        new Response(JSON.stringify({ verdict: "CAUTION" }), { status: 200 }),
+        new Response(
+          JSON.stringify({ ...OPENAPI_EXAMPLES.trade_preflight, preflight_verdict: "CAUTION" }),
+          { status: 200 },
+        ),
     });
     const out = await tool.invoke({
       token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
@@ -83,13 +92,12 @@ describe("fetchSellerVet", () => {
   it("builds Pathmint seller vet URL", async () => {
     const endpoint = "https://signals.edge.report/v1/token-verdict";
     const fetchFn = vi.fn(async () =>
-      new Response(
-        JSON.stringify({ verdict: "TRUSTED", score: 88 }),
-        { status: 200 },
-      ),
+      new Response(JSON.stringify(OPENAPI_EXAMPLES.seller_vet), { status: 200 }),
     );
     const out = await fetchSellerVet({ url: endpoint }, { fetchFn });
-    expect(out.score).toBe(88);
+    expect(out.vet_verdict).toBe("CAUTION");
+    expect(out.verdict).toBe("CAUTION");
+    expect(out.score).toBe(55);
     expect(fetchFn).toHaveBeenCalledWith(
       buildSellerVetUrl({ url: endpoint }),
       expect.objectContaining({ method: "GET" }),
