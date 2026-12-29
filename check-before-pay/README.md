@@ -1,8 +1,8 @@
 # @konstantinbozukov/check-before-pay
 
-**Check before you pay** — one library (and MCP stdio server) for AI agents to vet an unfamiliar [x402](https://www.x402.org/) seller or ERC-20 **before** spending USDC. It calls live [**Pathmint**](https://pathmint.edge.report?ref=check-before-pay) and [**Edge Signals**](https://signals.edge.report?ref=check-before-pay) routes; those shops are unchanged.
+**Check before you pay** — one library (and MCP stdio server) for AI agents to vet an unfamiliar [x402](https://www.x402.org/) seller or ERC-20 **before** spending USDC. It calls live [**Pathmint**](https://pathmint.edge.report?ref=check-before-pay) and [**Edge Signals**](https://signals.edge.report?ref=check-before-pay) only; those shops are unchanged.
 
-A **pass** is not a guarantee, audit, or financial advice. Use your own policy and limits.
+**Modest wording:** a `pass` means upstream heuristics looked OK at call time — **not** a guarantee, audit, or financial advice.
 
 ## Quickstart
 
@@ -18,25 +18,31 @@ import { checkBeforePay, createSafeFetch } from "@konstantinbozukov/check-before
 
 const signer = privateKeyToAccount(process.env.X402_PAYER_PRIVATE_KEY as `0x${string}`);
 const client = registerExactEvmScheme(new x402Client(), { signer });
-const payingFetch = wrapFetchWithPayment(createSafeFetch(fetch), client);
-
 const result = await checkBeforePay(
   {
     sellerUrl: "https://signals.edge.report/v1/token-verdict",
     amountUsd: 2,
     token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-    chain: "base",
     maxSpendUsdc: 0.15,
   },
-  { fetchFn: payingFetch },
+  {
+    createPayingFetch: (budgetedTransport) =>
+      wrapFetchWithPayment(budgetedTransport, client),
+  },
 );
 
-console.log(result.outcome, result.reasons);
+console.log(result.outcome, result.actualSpendUsd, result.reasons);
 ```
 
-Without `fetchFn`, you get `outcome: "payment_required"`, catalog **estimatedSpendUsd**, and **howToPay** — never a fake pass.
+**Seller URLs are never fetched with the payment-capable client** — only plain `fetch` probes the seller for an optional 402 body. The paying client is restricted to Pathmint and Edge Signals hostnames.
+
+Without `fetchFn`, you get `outcome: "payment_required"`, **estimatedSpendUsd**, and setup steps — never a fake pass.
 
 ## MCP (stdio)
+
+```bash
+npx @konstantinbozukov/check-before-pay check-before-pay-mcp
+```
 
 ```json
 {
@@ -49,52 +55,56 @@ Without `fetchFn`, you get `outcome: "payment_required"`, catalog **estimatedSpe
 }
 ```
 
-Tool: `check_before_you_pay` — same fields as the library. By default MCP does not sign payments; wire x402 in your host or set `CHECK_BEFORE_PAY_USE_GLOBAL_FETCH=1` only if your environment already wraps `globalThis.fetch`.
+| Environment | Purpose |
+|-------------|---------|
+| `X402_PAYER_PRIVATE_KEY` | Optional. Enables paid checks via x402 on Base. Use a **dedicated wallet** with only a few dollars. Never commit. |
+| `CHECK_BEFORE_PAY_MAX_SPEND_USDC` | Hard **ceiling** on total USDC per tool call; the agent cannot raise spend above this via `maxSpendUsdc`. |
+
+With no payer key, MCP stays **quote-only** (`payment_required`). The MCP process reads the key only to sign shop requests; it does not log or return the key.
+
+Registry: `server.json` — `mcpName` `io.github.konstantinbozukov/check-before-pay` (not published from this repo).
+
+## Spend cap (total, live 402)
+
+- **`maxSpendUsdc`** (default **0.10**) caps **total** USDC for one `checkBeforePay` call across all checks.
+- Planning picks the best seller + token combination whose **catalog estimates** fit that total.
+- Before any signature, each HTTP **402** is parsed and must be **Base USDC** (`eip155:8453`, asset `0x833589…2913`) with `amount` ≤ **remaining** budget.
+- **`actualSpendUsd`** is what was recorded after successful paid responses; **`estimatedSpendUsd`** is pre-call catalog math.
 
 ## How checks are chosen (by stake)
 
-| Your input | Rule | Typical route | Price (USDC) |
-|------------|------|---------------|--------------|
-| `sellerUrl` + `amountUsd` ≥ **$0.50**, cap ≥ $0.25, [free quote](https://pathmint.edge.report/v1/paths/x402-pay-clearance/quote?stake_usd=5&ref=check-before-pay) recommends `BUY_COMPILE` | Pay-clearance compile | `POST /v1/paths/x402-pay-clearance/compile` | **$0.25** |
-| `sellerUrl`, else if cap ≥ $0.08 | Seller vet bundle (ping + listing + payments) | `GET /v1/seller/vet` | **$0.08** |
-| `sellerUrl`, else if cap ≥ $0.01 | Live/dead ping only | `GET /v1/ping` | **$0.01** |
-| `token` + trade ≥ **$1** (or token only), cap ≥ $0.01 | Graded token verdict | `GET /v1/token-verdict` | **$0.01** |
-| `token`, smaller trade / tight cap | Honeypot token-risk | `GET /v1/token-risk` | **$0.001** |
+| Input | Rule | Route | Catalog (USD) |
+|-------|------|-------|----------------|
+| Seller + stake ≥ $0.50, room for $0.25, quote → `BUY_COMPILE` | Pay-clearance | `POST /v1/paths/x402-pay-clearance/compile` | 0.25 |
+| Seller else | Seller vet | `GET /v1/seller/vet` | 0.08 |
+| Seller, tight total | Ping only (live/dead — **not** full trust) | `GET /v1/ping` | 0.01 |
+| Token + trade ≥ $1 or token-only | Token verdict | `GET /v1/token-verdict` | 0.01 |
+| Token, tight remainder | Token risk | `GET /v1/token-risk` | 0.001 |
 
-Default **`maxSpendUsdc` is `0.10`** (per invocation). Raise it when you intentionally buy pay-clearance ($0.25).
+Free quote: `GET /v1/paths/x402-pay-clearance/quote?stake_usd=…` (plain fetch).
 
-Prices are from live OpenAPI ([Pathmint](https://pathmint.edge.report/openapi.json), [Edge Signals](https://signals.edge.report/openapi.json)); verify there before budgeting.
+Prices: [Pathmint OpenAPI](https://pathmint.edge.report/openapi.json), [Edge Signals OpenAPI](https://signals.edge.report/openapi.json).
 
 ## Outcomes
 
 | `outcome` | Meaning |
 |-----------|---------|
-| `pass` | Upstream signals look OK (TRUSTED / CLEAR / SAFE / ok / live) |
-| `warn` | CAUTION — proceed only with human policy |
-| `fail` | FAIL / ABORT / AVOID / dead — do not pay or act |
-| `unknown` | Missing data, errors, timeouts, HTTP 402 without payment, or unmapped verdict — **not** a pass |
-| `payment_required` | No payer `fetchFn`; see `estimatedSpendUsd` and `howToPay` |
-
-Raw shop JSON is returned under `evidence[]`.
+| `pass` | Heuristics OK (e.g. TRUSTED, CLEAR, SAFE, ok) — still not advice |
+| `warn` | CAUTION, or **ping-only live** (seller answered, not vetted) |
+| `fail` | FAIL, ABORT, AVOID, dead |
+| `unknown` | Missing data, errors, timeouts, unpaid 402, skipped checks |
+| `payment_required` | No payer configured |
 
 ## Security
 
-- **No private keys** in this package — ever.
-- **Seller URLs** must be `https:` and are blocked for localhost/private hosts (SSRF guard).
-- Paid calls use **safe fetch** (no redirect following, payment headers pinned to the 402 host).
-
-## Limits
-
-- Does not modify Pathmint or Edge Signals servers.
-- Does not merge paths beyond the tier table above (no listing-check alone, etc.).
-- On-chain settlement and x402 signing remain your responsibility.
-
-## Agent skill
-
-See [SKILL.md](./SKILL.md) in this folder for when agents should call the tool.
+- Payment fetch **cannot** call arbitrary seller hosts (allowlist).
+- Seller URL validation blocks private/link-local/cgnat/mapped addresses and trailing-dot hosts.
+- Safe fetch: HTTPS only for shops, no redirect follow, payment headers pinned.
 
 ## Develop
 
 ```bash
-cd check-before-pay && npm install && npm test && npm run build
+cd check-before-pay && npm install && npm test && npm run build && npm run test:pack
 ```
+
+See [SKILL.md](./SKILL.md) for agent timing.

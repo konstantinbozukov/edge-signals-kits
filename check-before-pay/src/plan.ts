@@ -23,9 +23,7 @@ export interface PlanInput {
   payClearanceRecommended?: boolean;
 }
 
-export function planSellerCheck(
-  input: PlanInput,
-): PlannedCheck | null {
+function planSellerCheckForBudget(input: PlanInput): PlannedCheck | null {
   if (!input.sellerUrl) return null;
   const stake = input.amountUsd ?? 0;
   const max = input.maxSpendUsdc;
@@ -50,7 +48,7 @@ export function planSellerCheck(
       priceUsd: CATALOG_USD["pathmint-seller-vet"],
       rationale:
         stake >= PAY_CLEARANCE_MIN_STAKE_USD
-          ? `Stake $${formatUsdc(stake)} qualifies for pay-clearance but maxSpendUsdc is below $${CATALOG_USD["pathmint-pay-clearance"]}; using seller vet bundle.`
+          ? `Stake $${formatUsdc(stake)} qualifies for pay-clearance but remaining budget is below $${CATALOG_USD["pathmint-pay-clearance"]}; using seller vet bundle.`
           : "Seller vet bundle (ping + listing-check + seller-payments).",
       endpoint: "/v1/seller/vet",
       method: "GET",
@@ -60,7 +58,7 @@ export function planSellerCheck(
     return {
       kind: "pathmint-ping",
       priceUsd: CATALOG_USD["pathmint-ping"],
-      rationale: `maxSpendUsdc below seller vet ($${CATALOG_USD["pathmint-seller-vet"]}); using live/dead ping only.`,
+      rationale: `Budget below seller vet ($${CATALOG_USD["pathmint-seller-vet"]}); using live/dead ping only (not a full trust check).`,
       endpoint: "/v1/ping",
       method: "GET",
     };
@@ -68,7 +66,7 @@ export function planSellerCheck(
   return null;
 }
 
-export function planTokenCheck(input: PlanInput): PlannedCheck | null {
+function planTokenCheckForBudget(input: PlanInput): PlannedCheck | null {
   if (!input.token) return null;
   const trade = input.amountUsd ?? 0;
   const max = input.maxSpendUsdc;
@@ -92,7 +90,7 @@ export function planTokenCheck(input: PlanInput): PlannedCheck | null {
     return {
       kind: "edge-token-risk",
       priceUsd: CATALOG_USD["edge-token-risk"],
-      rationale: `Small trade or tight maxSpendUsdc — honeypot token-risk scan.`,
+      rationale: `Tight remaining budget — honeypot token-risk scan.`,
       endpoint: "/v1/token-risk",
       method: "GET",
     };
@@ -100,31 +98,69 @@ export function planTokenCheck(input: PlanInput): PlannedCheck | null {
   return null;
 }
 
+export function planSellerCheck(input: PlanInput): PlannedCheck | null {
+  return planSellerCheckForBudget(input);
+}
+
+export function planTokenCheck(input: PlanInput): PlannedCheck | null {
+  return planTokenCheckForBudget(input);
+}
+
+/** Choose the best checks whose catalog estimates fit the total maxSpendUsdc. */
 export function planChecks(input: PlanInput): {
   checks: PlannedCheck[];
   unaffordable: string[];
+  skipped: string[];
 } {
   const checks: PlannedCheck[] = [];
   const unaffordable: string[] = [];
+  const skipped: string[] = [];
+  let remaining = input.maxSpendUsdc;
 
-  const seller = planSellerCheck(input);
-  const token = planTokenCheck(input);
-
-  if (input.sellerUrl && !seller) {
-    unaffordable.push(
-      `No Pathmint seller check fits maxSpendUsdc $${formatUsdc(input.maxSpendUsdc)} (ping is $${CATALOG_USD["pathmint-ping"]}).`,
-    );
-  } else if (seller) {
-    checks.push(seller);
+  if (input.sellerUrl) {
+    const seller = planSellerCheckForBudget({
+      ...input,
+      maxSpendUsdc: remaining,
+    });
+    if (seller) {
+      checks.push(seller);
+      remaining -= seller.priceUsd;
+    } else {
+      unaffordable.push(
+        `No Pathmint seller check fits remaining budget $${formatUsdc(input.maxSpendUsdc)} (ping is $${CATALOG_USD["pathmint-ping"]}).`,
+      );
+    }
   }
 
-  if (input.token && !token) {
-    unaffordable.push(
-      `No Edge Signals token check fits maxSpendUsdc $${formatUsdc(input.maxSpendUsdc)} (token-risk is $${CATALOG_USD["edge-token-risk"]}).`,
-    );
-  } else if (token) {
-    checks.push(token);
+  if (input.token) {
+    const token = planTokenCheckForBudget({
+      ...input,
+      maxSpendUsdc: remaining,
+    });
+    if (token && token.priceUsd <= remaining) {
+      checks.push(token);
+      remaining -= token.priceUsd;
+    } else if (input.sellerUrl && checks.length > 0) {
+      skipped.push(
+        `Token check skipped — only $${formatUsdc(remaining)} USDC left in maxSpendUsdc after the Pathmint seller check.`,
+      );
+    } else if (remaining < CATALOG_USD["edge-token-risk"]) {
+      unaffordable.push(
+        `No Edge Signals token check fits remaining budget $${formatUsdc(remaining)}.`,
+      );
+    }
   }
 
-  return { checks, unaffordable };
+  const total = checks.reduce((s, c) => s + c.priceUsd, 0);
+  if (total > input.maxSpendUsdc) {
+    return {
+      checks: [],
+      unaffordable: [
+        `Planned catalog total $${formatUsdc(total)} exceeds maxSpendUsdc $${formatUsdc(input.maxSpendUsdc)}.`,
+      ],
+      skipped,
+    };
+  }
+
+  return { checks, unaffordable, skipped };
 }

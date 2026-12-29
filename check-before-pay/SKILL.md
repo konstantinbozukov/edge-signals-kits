@@ -1,11 +1,11 @@
 ---
 name: check-before-pay
 description: >-
-  Before an AI agent pays an unfamiliar x402 seller or swaps/bridges into an ERC-20,
-  call check_before_you_pay (or @konstantinbozukov/check-before-pay) with the seller URL
-  and USDC amount about to be sent, and/or token address + chain. Returns pass, warn, fail,
-  unknown, or payment_required with plain reasons and raw shop evidence. Never treat unknown
-  or payment_required as approval to pay.
+  Before paying an unfamiliar x402 seller or swapping into an ERC-20, call check_before_you_pay
+  with sellerUrl + amountUsd and/or token + chain. Returns pass, warn, fail, unknown, or
+  payment_required with plain reasons and raw shop evidence. pass is not a guarantee or financial
+  advice. Ping-only live is warn, not pass. Without X402_PAYER_PRIVATE_KEY the MCP server only
+  quotes (payment_required).
 homepage: https://github.com/konstantinbozukov/edge-signals-kits/tree/main/check-before-pay
 metadata:
   openclaw:
@@ -15,52 +15,47 @@ metadata:
 
 # Check before you pay
 
-Use this skill **immediately before**:
+Call **before**:
 
-1. **First payment** to an x402 URL you have not paid before (new seller, new payTo, bazaar listing).
-2. **Any ERC-20 swap, bridge, or treasury move** where you only have a contract address.
-3. **Stake ≥ ~$0.50 USDC** to a seller — prefer Pathmint pay-clearance when `maxSpendUsdc` allows ($0.25).
-4. **Smaller dust payments** — seller vet ($0.08) or ping ($0.01) via the library’s tier logic.
+1. First payment to an unfamiliar x402 seller URL.
+2. Swap, bridge, or treasury move into a new ERC-20.
+3. Stake ≥ ~$0.50 USDC — use pay-clearance when total budget allows ($0.25 catalog).
 
-Do **not** use this as the only control for regulated finance, custody, or large treasury moves.
+Do not treat `pass` as permission to skip human policy or other controls.
 
 ## Inputs
 
-| Field | When |
+| Field | Role |
 |-------|------|
-| `sellerUrl` | https x402 resource you are about to pay |
-| `amountUsd` | USDC you are about to send (selects Pathmint tier) |
-| `token` | `0x` + 40 hex ERC-20 contract |
-| `chain` | `base` (default), `ethereum`, `bsc`, `arbitrum`, `optimism`, `polygon` |
-| `maxSpendUsdc` | Hard cap on check spend (default **0.10**) |
+| `sellerUrl` | https x402 resource (never paid directly by this tool’s shop client) |
+| `amountUsd` | USDC at stake — tier selection |
+| `token` | `0x` + 40 hex |
+| `chain` | default `base` |
+| `maxSpendUsdc` | Total USDC budget for this call (default 0.10); cannot exceed `CHECK_BEFORE_PAY_MAX_SPEND_USDC` |
 
 ## Outputs
 
-- `outcome`: `pass` \| `warn` \| `fail` \| `unknown` \| `payment_required`
-- `reasons`: plain language
-- `evidence`: raw JSON from [Pathmint](https://pathmint.edge.report?ref=check-before-pay) / [Edge Signals](https://signals.edge.report?ref=check-before-pay)
-- `plannedChecks` + `estimatedSpendUsd` before you pay
+- `outcome`, `reasons`, `evidence[]`
+- `estimatedSpendUsd` (catalog) vs `actualSpendUsd` (recorded after live 402 payments)
+- `payment_required` + `howToPay` when no payer
 
-If `outcome` is `payment_required`, configure x402 (`@x402/fetch` + signer) and pass `fetchFn` — this skill does not hold keys.
+## Payment
 
-## Prices (verify live)
+- **Library:** pass your own `wrapFetchWithPayment` `fetchFn` (you hold keys).
+- **MCP:** set `X402_PAYER_PRIVATE_KEY` in the server environment (dedicated low-balance wallet). Optional `CHECK_BEFORE_PAY_MAX_SPEND_USDC` ceiling.
+
+```bash
+npx @konstantinbozukov/check-before-pay check-before-pay-mcp
+```
+
+## Live prices (verify OpenAPI)
 
 | Shop | Route | USD |
 |------|-------|-----|
-| Pathmint | `GET /v1/ping` | $0.01 |
-| Pathmint | `GET /v1/seller/vet` | $0.08 |
-| Pathmint | `POST /v1/paths/x402-pay-clearance/compile` | $0.25 |
-| Edge Signals | `GET /v1/token-risk` | $0.001 |
-| Edge Signals | `GET /v1/token-verdict` | $0.01 |
+| Pathmint | `/v1/ping` | 0.01 |
+| Pathmint | `/v1/seller/vet` | 0.08 |
+| Pathmint | `/v1/paths/x402-pay-clearance/compile` | 0.25 |
+| Edge Signals | `/v1/token-risk` | 0.001 |
+| Edge Signals | `/v1/token-verdict` | 0.01 |
 
-Source: `/openapi.json` on each shop. A **pass is not a guarantee** or investment advice.
-
-## Install
-
-```bash
-npm install @konstantinbozukov/check-before-pay
-```
-
-MCP: `npx @konstantinbozukov/check-before-pay check-before-pay-mcp` — tool name `check_before_you_pay`.
-
-Copy this `SKILL.md` into your agent’s skills directory or reference this path in the repo.
+Links: [Pathmint](https://pathmint.edge.report?ref=check-before-pay) · [Edge Signals](https://signals.edge.report?ref=check-before-pay)

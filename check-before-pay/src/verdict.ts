@@ -12,11 +12,22 @@ function lower(s: unknown): string {
   return typeof s === "string" ? s.toLowerCase() : "";
 }
 
+function readPayClearanceVerdict(body: Record<string, unknown>): string {
+  for (const key of [
+    "compile_verdict",
+    "verdict",
+    "clearance_verdict",
+    "path_verdict",
+  ]) {
+    const v = body[key];
+    if (typeof v === "string" && v.length) return v;
+  }
+  return "";
+}
+
 export function mapSellerVetLevel(body: Record<string, unknown>): OutcomeLevel {
-  const v =
-    (body.vet_verdict as string | undefined) ??
-    (body.verdict as string | undefined);
-  const u = (v ?? "").toUpperCase();
+  const v = (body.vet_verdict as string | undefined) ?? "";
+  const u = v.toUpperCase();
   if (u === "TRUSTED") return "pass";
   if (u === "CAUTION") return "warn";
   if (u === "FAIL") return "fail";
@@ -24,10 +35,7 @@ export function mapSellerVetLevel(body: Record<string, unknown>): OutcomeLevel {
 }
 
 export function mapPayClearanceLevel(body: Record<string, unknown>): OutcomeLevel {
-  const v =
-    (body.compile_verdict as string | undefined) ??
-    (body.verdict as string | undefined);
-  const u = (v ?? "").toUpperCase();
+  const u = readPayClearanceVerdict(body).toUpperCase();
   if (u === "CLEAR") return "pass";
   if (u === "CAUTION") return "warn";
   if (u === "ABORT") return "fail";
@@ -36,7 +44,7 @@ export function mapPayClearanceLevel(body: Record<string, unknown>): OutcomeLeve
 
 export function mapPingLevel(body: Record<string, unknown>): OutcomeLevel {
   if (body.dead === true || body.live === false) return "fail";
-  if (body.live === true) return "pass";
+  if (body.live === true) return "warn";
   return "unknown";
 }
 
@@ -89,6 +97,11 @@ export function mapCheckBody(
   }
 
   const reasons: string[] = [];
+  if (kind === "pathmint-ping" && level === "warn") {
+    reasons.push(
+      "Ping only shows the seller answered (live 402) — not a trust or safety pass.",
+    );
+  }
   if (Array.isArray(body.reasons)) {
     for (const r of body.reasons) {
       if (typeof r === "string") reasons.push(r);
@@ -105,10 +118,10 @@ export function mapCheckBody(
 }
 
 const RANK: Record<OutcomeLevel, number> = {
-  unknown: 3,
-  fail: 3,
-  warn: 2,
   pass: 1,
+  warn: 2,
+  unknown: 3,
+  fail: 4,
 };
 
 export function combineLevels(slices: OutcomeLevel[]): OutcomeLevel {
