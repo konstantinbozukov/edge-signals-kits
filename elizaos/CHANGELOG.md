@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- **Bugfix:** `viem`, `@x402/fetch`, and `@x402/evm` are regular dependencies again so `npm install --omit=optional` still includes the libraries `loadX402Fetch` needs for paid calls.
+- **Test:** Packed tarball install smoke test (normal install and `--omit=optional`) with a local fake shop and facilitator and a full x402 paid Token Verdict round-trip.
+
 ## 0.1.3
 
 - **Bugfix:** `loadX402Fetch` imported `registerExactEvmScheme` from `@x402/evm/exact/client/register`, which is not an exported path in `@x402/evm` 2.x (use `@x402/evm/exact/client`).

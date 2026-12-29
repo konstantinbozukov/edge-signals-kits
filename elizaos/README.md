@@ -4,6 +4,14 @@ ElizaOS plugin: **`TOKEN_VERDICT_BEFORE_SWAP`** action (paid Edge Signals Token 
 
 Configure `X402_PAYER_PRIVATE_KEY` via `agentConfig` (sensitive) — never commit keys.
 
+## Install
+
+```bash
+npm install @konstantinbozukov/plugin-edge-signals @elizaos/core
+```
+
+x402 payment libraries (`viem`, `@x402/fetch`, `@x402/evm`) ship with the plugin. `@elizaos/core` is a peer dependency (your ElizaOS app already includes it).
+
 ## Plugin vs library exports
 
 The plugin registers only Token Verdict action/provider. Since 0.1.2 (vs npm 0.1.1), the package also exports **HTTP clients** you can call from custom code when the plugin has configured x402 fetch:

@@ -1,4 +1,4 @@
-// @ts-nocheck — optional @x402 subpath imports resolved at runtime
+// @ts-nocheck — lazy @x402 subpath imports resolved at runtime
 import type { FetchLike } from "./types.js";
 import { createSafeFetch } from "./safe-fetch.js";
 
