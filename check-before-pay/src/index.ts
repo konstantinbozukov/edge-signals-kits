@@ -24,6 +24,6 @@ export { createSafeFetch, SafeFetchError, type FetchLike } from "./safe-fetch.js
 export { assertSafeSellerUrl, SellerUrlValidationError } from "./validate-seller-url.js";
 export { SessionBudget, BudgetRefusalError } from "./session-budget.js";
 export { createShopAllowlistFetch, ShopAllowlistError } from "./allowlist-fetch.js";
-export { wrapPayingPipeline, createBudgetEnforcingFetch } from "./budget-fetch.js";
+export { createBudgetEnforcingFetch } from "./budget-fetch.js";
 export { wrapTransportWithX402 } from "./load-x402-fetch.js";
 export { resolveMaxSpendUsdc } from "./validate-input.js";

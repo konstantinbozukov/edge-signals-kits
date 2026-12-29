@@ -1,6 +1,8 @@
 import { x402Client, x402HTTPClient } from "@x402/core/client";
 import { decodePaymentSignatureHeader } from "@x402/core/http";
 import { BASE_CHAIN_EIP155, BASE_USDC_ASSET } from "./catalog.js";
+import { readLimitedText } from "@x402/core/http";
+import { MAX_RESPONSE_BYTES } from "./read-response-json.js";
 import { PAYMENT_HEADER_NAMES } from "./safe-fetch.js";
 import type { SessionBudget } from "./session-budget.js";
 import { BudgetRefusalError } from "./session-budget.js";
@@ -67,8 +69,13 @@ export function validateAcceptTerms(accept: X402AcceptTerms): number {
 
 export async function readPaymentRequiredFrom402(
   response: Response,
+  options?: { maxBytes?: number; signal?: AbortSignal },
 ): Promise<PaymentRequiredShape> {
-  const text = await response.clone().text();
+  const maxBytes = options?.maxBytes ?? MAX_RESPONSE_BYTES;
+  if (options?.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException("Aborted", "AbortError");
+  }
+  const text = await readLimitedText(response.clone(), maxBytes);
   let body: unknown;
   if (text) {
     try {
@@ -81,6 +88,45 @@ export async function readPaymentRequiredFrom402(
     (name) => response.headers.get(name),
     body,
   ) as PaymentRequiredShape;
+}
+
+interface Eip3009Authorization {
+  to?: string;
+  value?: string | number | bigint;
+}
+
+function validateEvmAuthorizationMatchesAccepted(
+  payload: Record<string, unknown>,
+  accepted: X402AcceptTerms,
+): void {
+  const authorization = (payload.authorization ?? undefined) as
+    | Eip3009Authorization
+    | undefined;
+  if (!authorization) {
+    throw new X402PaymentRejectedError(
+      "Payment signature missing EVM authorization payload.",
+    );
+  }
+  if (authorization.to === undefined || authorization.value === undefined) {
+    throw new X402PaymentRejectedError(
+      "Payment authorization missing to or value.",
+    );
+  }
+  if (
+    normalizeLower(String(authorization.to)) !==
+    normalizeLower(accepted.payTo ?? "")
+  ) {
+    throw new X402PaymentRejectedError(
+      "Payment authorization.to does not match accepted payTo.",
+    );
+  }
+  const authValue = BigInt(String(authorization.value));
+  const acceptedAmount = BigInt(accepted.amount ?? "0");
+  if (authValue !== acceptedAmount) {
+    throw new X402PaymentRejectedError(
+      "Payment authorization.value does not match accepted amount.",
+    );
+  }
 }
 
 /** Every advertised accept must be strict Base USDC and fit the remaining budget. */
@@ -140,9 +186,15 @@ export function validateOutgoingSignedPayment(
     headers.get("payment-signature") ?? headers.get("x-payment") ?? null;
   if (!raw) return null;
 
-  let payload: { accepted?: X402AcceptTerms };
+  let payload: {
+    accepted?: X402AcceptTerms;
+    payload?: Record<string, unknown>;
+  };
   try {
-    payload = decodePaymentSignatureHeader(raw) as { accepted?: X402AcceptTerms };
+    payload = decodePaymentSignatureHeader(raw) as {
+      accepted?: X402AcceptTerms;
+      payload?: Record<string, unknown>;
+    };
   } catch {
     throw new BudgetRefusalError(
       `Refused x402 payment for ${label}: could not decode payment-signature header.`,
@@ -155,6 +207,9 @@ export function validateOutgoingSignedPayment(
     );
   }
   const priceUsd = validateAcceptTerms(accepted);
+  if (payload.payload) {
+    validateEvmAuthorizationMatchesAccepted(payload.payload, accepted);
+  }
   if (paymentRequired) {
     const advertised = paymentRequired.accepts ?? [];
     if (

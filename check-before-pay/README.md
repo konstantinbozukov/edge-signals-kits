@@ -13,8 +13,8 @@ npm install @konstantinbozukov/check-before-pay @x402/fetch @x402/evm viem
 ```ts
 import { privateKeyToAccount } from "viem/accounts";
 import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
-import { registerExactEvmScheme } from "@x402/evm/exact/client/register";
-import { checkBeforePay, createSafeFetch } from "@konstantinbozukov/check-before-pay";
+import { registerExactEvmScheme } from "@x402/evm/exact/client";
+import { checkBeforePay } from "@konstantinbozukov/check-before-pay";
 
 const signer = privateKeyToAccount(process.env.X402_PAYER_PRIVATE_KEY as `0x${string}`);
 const client = registerExactEvmScheme(new x402Client(), { signer });
@@ -69,7 +69,7 @@ Registry: `server.json` — `mcpName` `io.github.konstantinbozukov/check-before-
 - **`maxSpendUsdc`** (default **0.10**) caps **total** USDC for one `checkBeforePay` call across all checks.
 - Planning picks the best seller + token combination whose **catalog estimates** fit that total.
 - Before any signature, each HTTP **402** is parsed and must be **Base USDC** (`eip155:8453`, asset `0x833589…2913`) with `amount` ≤ **remaining** budget.
-- **`actualSpendUsd`** is what was recorded after successful paid responses; **`estimatedSpendUsd`** is pre-call catalog math.
+- **`actualSpendUsd`** is recorded when a signed payment leaves the client (before the paid response returns); **`paymentSpendUncertain`** is set when that payment was sent but the HTTP response failed or timed out. **`estimatedSpendUsd`** is pre-call catalog math.
 
 ## How checks are chosen (by stake)
 

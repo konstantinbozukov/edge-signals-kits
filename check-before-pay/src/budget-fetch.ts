@@ -1,6 +1,4 @@
-import { createShopAllowlistFetch } from "./allowlist-fetch.js";
 import type { FetchLike } from "./safe-fetch.js";
-import { createSafeFetch, resolveRequestUrl } from "./safe-fetch.js";
 import {
   enforcePaymentRequiredBudget,
   hasOutgoingPaymentHeaders,
@@ -15,6 +13,7 @@ import { BudgetRefusalError } from "./session-budget.js";
 /**
  * Validates Base USDC x402 terms (header + body via @x402/core) before signing.
  * Records spend when a signed payment request leaves, not only on HTTP 200.
+ * Wrap this inside {@link createPayingFetch} (before wrapFetchWithPayment), never outside.
  */
 export function createBudgetEnforcingFetch(
   inner: FetchLike,
@@ -80,19 +79,4 @@ export function createBudgetEnforcingFetch(
       throw err;
     }
   };
-}
-
-export function wrapPayingPipeline(
-  payingFetch: FetchLike,
-  budget: SessionBudget,
-  allowedHosts: ReadonlySet<string>,
-): FetchLike {
-  const safe = createSafeFetch(payingFetch);
-  const allowlisted = createShopAllowlistFetch(safe, allowedHosts);
-  return createBudgetEnforcingFetch(allowlisted, budget);
-}
-
-/** Resolve URL for tests / diagnostics. */
-export function budgetFetchFlowKey(input: RequestInfo | URL): string {
-  return resolveRequestUrl(input).href;
 }

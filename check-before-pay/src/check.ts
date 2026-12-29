@@ -17,7 +17,13 @@ import {
 import {
   extractPayTo,
   readPaymentRequiredFrom402,
+  type PaymentRequiredShape,
 } from "./x402-payment-required.js";
+import {
+  activePlanFromPlanChecks,
+  replanWithoutPayClearance,
+  type ActiveCheckPlan,
+} from "./pay-clearance-replan.js";
 import {
   isAbortError,
   mergeTimeoutSignal,
@@ -117,7 +123,8 @@ async function fetchPayClearanceQuote(
 }
 
 export interface Seller402Probe {
-  body: unknown;
+  /** Parsed x402 terms (header wins over body, same as @x402/fetch). */
+  paymentRequired?: PaymentRequiredShape;
   payTo?: string;
 }
 
@@ -131,21 +138,16 @@ async function probeSeller402(
     const res = await plainFetch(sellerUrl, { method: "GET", signal });
     if (res.status !== 402) return null;
 
-    let payTo: string | undefined;
+    let paymentRequired: PaymentRequiredShape | undefined;
     try {
-      const paymentRequired = await readPaymentRequiredFrom402(res.clone());
-      payTo = extractPayTo(paymentRequired);
+      paymentRequired = await readPaymentRequiredFrom402(res.clone(), {
+        signal,
+      });
     } catch {
-      /* header-only or invalid — handled below */
+      return { paymentRequired: undefined, payTo: undefined };
     }
-
-    const ct = res.headers.get("content-type") ?? "";
-    if (!ct.includes("json")) {
-      const text = await readResponseTextLimited(res, 4096, signal);
-      return { body: { raw402: text }, payTo };
-    }
-    const body = await readResponseJsonLimited(res, undefined, signal);
-    return { body, payTo };
+    const payTo = extractPayTo(paymentRequired);
+    return { paymentRequired, payTo };
   } finally {
     dispose();
   }
@@ -163,7 +165,7 @@ async function runOneCheck(
     token?: string;
     chain: string;
     timeoutMs: number;
-    pay402Body?: unknown;
+    sellerPaymentRequired?: PaymentRequiredShape;
   },
 ): Promise<CheckEvidence> {
   const controller = new AbortController();
@@ -250,7 +252,9 @@ async function runOneCheck(
       const payload: Record<string, unknown> = {
         amountUsd: ctx.amountUsd,
       };
-      if (ctx.pay402Body) payload.paymentRequired = ctx.pay402Body;
+      if (ctx.sellerPaymentRequired) {
+        payload.paymentRequired = ctx.sellerPaymentRequired;
+      }
       const res = await ctx.shopFetch(url, {
         ...init,
         method: "POST",
@@ -457,7 +461,7 @@ export async function checkBeforePay(
       }
     }
 
-    const { checks, unaffordable, skipped } = planChecks({
+    const initialPlan = planChecks({
       sellerUrl,
       amountUsd: input.amountUsd,
       token: input.token,
@@ -466,21 +470,13 @@ export async function checkBeforePay(
       payClearanceRecommended,
     });
 
-    reasons.push(...skipped);
+    let activePlan: ActiveCheckPlan = activePlanFromPlanChecks(initialPlan);
 
-    const plannedChecks = checks.map((c) => ({
-      kind: c.kind,
-      priceUsd: c.priceUsd,
-      rationale: c.rationale,
-      endpoint: c.endpoint,
-    }));
-    const estimatedSpendUsd = checks.reduce((s, c) => s + c.priceUsd, 0);
-
-    if (checks.length === 0) {
+    if (initialPlan.checks.length === 0) {
       return {
         outcome: "unknown",
-        reasons: [...unaffordable],
-        plannedChecks,
+        reasons: [...initialPlan.unaffordable],
+        plannedChecks: activePlan.plannedChecks,
         estimatedSpendUsd: 0,
         actualSpendUsd: 0,
         evidence: [],
@@ -490,16 +486,16 @@ export async function checkBeforePay(
     }
 
     if (options.createPayingFetch === undefined) {
-      reasons.push(...unaffordable);
+      reasons.push(...activePlan.skipped, ...activePlan.unaffordable);
       return {
         outcome: "payment_required",
         reasons: [
           ...reasons,
-          `Estimated catalog total: $${formatUsdc(estimatedSpendUsd)} (maxSpendUsdc $${formatUsdc(maxSpendUsdc)}). Live 402 quotes are enforced before any payment.`,
+          `Estimated catalog total: $${formatUsdc(activePlan.estimatedSpendUsd)} (maxSpendUsdc $${formatUsdc(maxSpendUsdc)}). Live 402 quotes are enforced before any payment.`,
           "Pass createPayingFetch (wrapFetchWithPayment on the budget-checked transport), or set X402_PAYER_PRIVATE_KEY for the MCP server (dedicated low-balance wallet recommended).",
         ],
-        plannedChecks,
-        estimatedSpendUsd,
+        plannedChecks: activePlan.plannedChecks,
+        estimatedSpendUsd: activePlan.estimatedSpendUsd,
         actualSpendUsd: 0,
         evidence: [],
         howToPay:
@@ -519,46 +515,42 @@ export async function checkBeforePay(
       allowedHosts,
     );
 
-    let pay402Body: unknown;
-    let activeChecks = checks;
-    let activeEstimated = estimatedSpendUsd;
-    let activePlannedChecks = plannedChecks;
+    const planInput = {
+      sellerUrl,
+      amountUsd: input.amountUsd,
+      token: input.token,
+      chain,
+      maxSpendUsdc,
+    };
 
-    if (sellerUrl && activeChecks.some((c) => c.kind === "pathmint-pay-clearance")) {
+    if (
+      sellerUrl &&
+      activePlan.checks.some((c) => c.kind === "pathmint-pay-clearance")
+    ) {
       try {
         const probe = await probeSeller402(plainFetch, sellerUrl, timeoutMs);
-        pay402Body = probe?.body;
-        if (!probe?.payTo) {
-          reasons.push(
-            "Seller 402 probe has no payTo (non-GET seller, header-only 402, or probe failure); using seller vet instead of pay-clearance compile.",
+        if (probe?.paymentRequired && probe.payTo) {
+          activePlan.sellerPaymentRequired = probe.paymentRequired;
+        } else {
+          activePlan = replanWithoutPayClearance(
+            planInput,
+            reasons,
+            probe
+              ? "Seller 402 probe has no payTo in parsed payment terms; using seller vet instead of pay-clearance compile."
+              : "Seller 402 probe did not return HTTP 402; using seller vet instead of pay-clearance compile.",
           );
-          const replanned = planChecks({
-            sellerUrl,
-            amountUsd: input.amountUsd,
-            token: input.token,
-            chain,
-            maxSpendUsdc,
-            payClearanceRecommended: false,
-          });
-          activeChecks = replanned.checks;
-          reasons.push(...replanned.skipped);
-          activePlannedChecks = activeChecks.map((c) => ({
-            kind: c.kind,
-            priceUsd: c.priceUsd,
-            rationale: c.rationale,
-            endpoint: c.endpoint,
-          }));
-          activeEstimated = activeChecks.reduce((s, c) => s + c.priceUsd, 0);
         }
       } catch (err) {
-        reasons.push(
-          `Could not probe seller 402 body: ${err instanceof Error ? err.message : String(err)}`,
+        activePlan = replanWithoutPayClearance(
+          planInput,
+          reasons,
+          `Could not probe seller 402: ${err instanceof Error ? err.message : String(err)}; using seller vet instead of pay-clearance compile.`,
         );
       }
     }
 
     const evidence: CheckEvidence[] = [];
-    for (const planned of activeChecks) {
+    for (const planned of activePlan.checks) {
       try {
         const ev = await runOneCheck(planned, {
           shopFetch,
@@ -570,7 +562,7 @@ export async function checkBeforePay(
           token: input.token,
           chain,
           timeoutMs,
-          pay402Body,
+          sellerPaymentRequired: activePlan.sellerPaymentRequired,
         });
         evidence.push(ev);
       } catch (err) {
@@ -619,15 +611,19 @@ export async function checkBeforePay(
       }
     }
 
-    reasons.push(...unaffordable);
+    reasons.push(...activePlan.skipped, ...activePlan.unaffordable);
 
     let outcome = combineLevels(outcomeLevels);
-    if (anyFailedToRun || unaffordable.length > 0 || skipped.length > 0) {
+    if (
+      anyFailedToRun ||
+      activePlan.unaffordable.length > 0 ||
+      activePlan.skipped.length > 0
+    ) {
       if (outcome === "pass") outcome = "unknown";
     }
     if (
-      activeChecks.length === 1 &&
-      activeChecks[0].kind === "pathmint-ping" &&
+      activePlan.checks.length === 1 &&
+      activePlan.checks[0].kind === "pathmint-ping" &&
       outcome === "pass"
     ) {
       outcome = "warn";
@@ -642,8 +638,8 @@ export async function checkBeforePay(
     return {
       outcome,
       reasons: [...new Set(reasons)],
-      plannedChecks: activePlannedChecks,
-      estimatedSpendUsd: activeEstimated,
+      plannedChecks: activePlan.plannedChecks,
+      estimatedSpendUsd: activePlan.estimatedSpendUsd,
       actualSpendUsd: budget.actualSpendUsd,
       paymentSpendUncertain: budget.paymentSpendUncertain || undefined,
       evidence,
