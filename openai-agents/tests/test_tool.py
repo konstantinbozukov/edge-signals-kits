@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 from edge_signals_function_tool import (
     LiveSellerCompileFunctionTool,
     MerchantTruthCompileFunctionTool,
@@ -8,55 +11,45 @@ from edge_signals_function_tool import (
     TradePreflightFunctionTool,
 )
 
+FIXTURES_PATH = (
+    Path(__file__).resolve().parents[2] / "shared/fixtures/openapi-examples.json"
+)
+OPENAPI_EXAMPLES = json.loads(FIXTURES_PATH.read_text())
+
 
 class Resp:
-    status_code = 200
+    def __init__(self, payload: dict):
+        self.payload = payload
+        self.status_code = 200
 
     def json(self):
-        return {
-            "grade": "F",
-            "band": "AVOID",
-            "score": 12,
-            "reasons": ["Honeypot flag"],
-            "disclaimer": "NFA",
-        }
+        return self.payload
 
 
-def test_openai_agents_tool():
-    tool = TokenVerdictFunctionTool(http_get=lambda _u: Resp())
+def test_token_verdict_function_tool():
+    tool = TokenVerdictFunctionTool(
+        http_get=lambda _u: Resp(OPENAPI_EXAMPLES["token_verdict"])
+    )
     assert tool.definition["name"] == "edge_signals_token_verdict"
-    out = tool.invoke("0x0000000000000000000000000000000000000001")
-    assert "AVOID" in out
+    out = tool.invoke("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913")
+    assert "SAFE" in out
 
 
 def test_trade_preflight_function_tool():
     tool = TradePreflightFunctionTool(
-        http_get=lambda _u: type(
-            "R",
-            (),
-            {
-                "status_code": 200,
-                "json": lambda self: {"verdict": "GO"},
-            },
-        )(),
+        http_get=lambda _u: Resp(OPENAPI_EXAMPLES["trade_preflight"])
     )
-    assert tool.definition["name"] == "edge_signals_trade_preflight"
-    assert "GO" in tool.invoke("0x0000000000000000000000000000000000000001")
+    out = tool.invoke("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913")
+    assert json.loads(out)["preflight_verdict"] == "GO"
 
 
 def test_seller_vet_function_tool():
     tool = SellerVetFunctionTool(
-        http_get=lambda _u: type(
-            "R",
-            (),
-            {
-                "status_code": 200,
-                "json": lambda self: {"verdict": "TRUSTED", "score": 99},
-            },
-        )(),
+        http_get=lambda _u: Resp(OPENAPI_EXAMPLES["seller_vet"])
     )
     out = tool.invoke("https://example.com/v1/paid")
-    assert "TRUSTED" in out
+    payload = json.loads(out)
+    assert payload["vet_verdict"] == "CAUTION"
 
 
 def test_token_verdict_batch_function_tool():

@@ -1,0 +1,88 @@
+{
+  "token_verdict": {
+    "product": "edge-signals-token-verdict",
+    "grade": "A",
+    "band": "SAFE",
+    "score": 92,
+    "reasons": [
+      "On scanner trust list (+5)",
+      "Listed on DEX"
+    ],
+    "summary": "SAFE \u2014 grade A (score 92/100)",
+    "disclaimer": "Not financial advice. Heuristic grades from public scanner and on-chain reads; data may be incomplete, stale, or wrong. Do your own research."
+  },
+  "trade_preflight": {
+    "ok": true,
+    "shop": "edge-signals",
+    "route": "/v1/trade/preflight",
+    "product": "edge-signals-trade-preflight",
+    "chain": "base",
+    "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "wallet": null,
+    "preflight_verdict": "GO",
+    "blockers": [],
+    "warnings": [],
+    "checked_at": "2026-08-08T12:00:00.000Z"
+  },
+  "gas_multi": {
+    "product": "gas-multi",
+    "version": 1,
+    "generatedAt": "2026-08-08T12:00:00.000Z",
+    "cached": false,
+    "ageSec": 0,
+    "unit": "gwei",
+    "chains": {
+      "base": {
+        "ok": true,
+        "chainId": 8453,
+        "blockNumber": 12345678,
+        "blockTimestamp": "2026-08-08T12:00:00.000Z",
+        "baseFeePerGasGwei": "0.01",
+        "maxPriorityFeePerGasGwei": "0.001",
+        "gasPriceGwei": "0.011"
+      },
+      "arbitrum": {
+        "ok": true,
+        "chainId": 42161,
+        "blockNumber": 987654321,
+        "blockTimestamp": "2026-08-08T12:00:00.000Z",
+        "baseFeePerGasGwei": "0.008",
+        "maxPriorityFeePerGasGwei": "0.001",
+        "gasPriceGwei": "0.009"
+      }
+    },
+    "cheapest_l2_by_gasPrice": "arbitrum",
+    "notes": [
+      "gasPriceGwei is legacy eth_gasPrice."
+    ],
+    "single_chain": {
+      "route": "GET /v1/gas",
+      "price": "$0.001"
+    }
+  },
+  "token_history": {
+    "product": "token-history",
+    "version": 1,
+    "query": "ethereum",
+    "hours": 24,
+    "interval": "auto",
+    "currency": "usd",
+    "count": 24,
+    "changePct": 1.2,
+    "source": "coingecko",
+    "cached": false,
+    "cacheTtlSec": 300
+  },
+  "seller_vet": {
+    "ok": true,
+    "shop": "pathmint",
+    "route": "/v1/seller/vet",
+    "product": "pathmint-seller-vet",
+    "vet_verdict": "CAUTION",
+    "score": 55,
+    "flags": [
+      "no_outside_settlements"
+    ],
+    "checked_at": "2026-08-08T12:00:00.000Z"
+  }
+}

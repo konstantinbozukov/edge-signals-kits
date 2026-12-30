@@ -4,11 +4,33 @@ build-backend = "hatchling.build"
 
 [project]
 name = "edge-signals-langchain"
-version = "0.1.1"
-description = "LangChain tools for Edge Signals Token Verdict (x402)"
+version = "0.1.3"
+description = "LangChain tools for x402-paid Edge Signals on Base (USDC): token verdict, trade preflight, gas, token history, and Pathmint seller vet."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+keywords = [
+  "langchain",
+  "x402",
+  "agent",
+  "base",
+  "usdc",
+  "token-verdict",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
+]
 dependencies = [
   "langchain-core>=0.3.0",
   "pydantic>=2.0",
@@ -16,7 +38,11 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://signals.edge.report"
+Documentation = "https://github.com/konstantinbozukov/edge-signals-kits/tree/main/langchain/python"
 Repository = "https://github.com/konstantinbozukov/edge-signals-kits"
+"Source Code" = "https://github.com/konstantinbozukov/edge-signals-kits/tree/main/langchain/python"
+Issues = "https://github.com/konstantinbozukov/edge-signals-kits/issues"
+Changelog = "https://github.com/konstantinbozukov/edge-signals-kits/blob/main/langchain/python/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

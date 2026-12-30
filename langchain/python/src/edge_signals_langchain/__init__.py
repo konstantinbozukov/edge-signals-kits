@@ -30,6 +30,7 @@ from .client import (
     fetch_token_verdict_batch,
     fetch_trade_preflight,
 )
+from .response_parse import ResponseParseError
 from .read_response_json import (
     MAX_RESPONSE_BYTES,
     ResponseTooLargeError,
@@ -106,4 +107,5 @@ __all__ = [
     "read_response_json_limited_async",
     "MAX_RESPONSE_BYTES",
     "ResponseTooLargeError",
+    "ResponseParseError",
 ]

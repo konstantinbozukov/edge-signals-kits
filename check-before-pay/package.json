@@ -1,0 +1,75 @@
+{
+  "name": "@konstantinbozukov/check-before-pay",
+  "version": "0.1.0",
+  "mcpName": "io.github.konstantinbozukov/check-before-pay",
+  "description": "Check before you pay: combine Pathmint seller vet / pay-clearance and Edge Signals token verdict / risk for AI agents (library + MCP stdio)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./mcp": {
+      "import": "./dist/mcp-server.js",
+      "types": "./dist/mcp-server.d.ts"
+    }
+  },
+  "bin": {
+    "check-before-pay-mcp": "./dist/mcp-server.js"
+  },
+  "files": [
+    "dist",
+    "SKILL.md",
+    "README.md",
+    "server.json"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "test:pack": "node scripts/test-pack.mjs",
+    "validate:server-json": "node scripts/validate-server-json.mjs",
+    "lint": "tsc --noEmit",
+    "mcp": "node dist/mcp-server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@x402/evm": "^2.35.0",
+    "@x402/fetch": "^2.35.0",
+    "viem": "^2.31.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "@types/node": "^22.10.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/konstantinbozukov/edge-signals-kits.git",
+    "directory": "check-before-pay"
+  },
+  "homepage": "https://github.com/konstantinbozukov/edge-signals-kits/tree/main/check-before-pay",
+  "bugs": {
+    "url": "https://github.com/konstantinbozukov/edge-signals-kits/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "x402",
+    "mcp",
+    "ai-agents",
+    "pathmint",
+    "edge-signals",
+    "usdc",
+    "check-before-pay"
+  ]
+}

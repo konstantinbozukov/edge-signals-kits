@@ -1,4 +1,5 @@
 import { createSafeFetch, type SafeFetchOptions } from "./safe-fetch.js";
+import { parseSellerVet, parseTradePreflight } from "./parse-response.js";
 import { readResponseJsonLimited } from "./read-response-json.js";
 
 export const SIGNALS_BASE = "https://signals.edge.report";
@@ -29,10 +30,19 @@ export type TradePreflightVerdict = "GO" | "CAUTION" | "BLOCK";
 export type SellerVetVerdict = "TRUSTED" | "CAUTION" | "FAIL";
 
 export interface TradePreflightResponse {
+  preflight_verdict: TradePreflightVerdict;
+  /** Convenience alias of `preflight_verdict` for 0.1.2 callers. */
   verdict: TradePreflightVerdict;
+  ok?: boolean;
+  shop?: string;
+  route?: string;
+  product?: string;
   token?: string;
   chain?: string;
-  wallet?: string;
+  wallet?: string | null;
+  blockers?: string[];
+  warnings?: string[];
+  checked_at?: string;
   disclaimer?: string;
   summary?: string;
   gas?: Record<string, unknown>;
@@ -42,32 +52,61 @@ export interface TradePreflightResponse {
 }
 
 export interface GasMultiChainFees {
-  baseFeeGwei?: number;
-  priorityFeeGwei?: number;
-  gasPriceGwei?: number;
+  ok?: boolean;
+  chainId?: number;
+  blockNumber?: number;
+  blockTimestamp?: string;
+  baseFeePerGasGwei?: string;
+  maxPriorityFeePerGasGwei?: string;
+  gasPriceGwei?: string;
   [key: string]: unknown;
 }
 
 export interface GasMultiResponse {
+  product?: string;
+  version?: number;
+  generatedAt?: string;
+  cached?: boolean;
+  ageSec?: number;
+  unit?: string;
   chains?: Record<string, GasMultiChainFees>;
+  cheapest_l2_by_gasPrice?: string;
+  notes?: string[];
   disclaimer?: string;
   [key: string]: unknown;
 }
 
 export interface TokenHistoryResponse {
-  id?: string;
+  product?: string;
+  version?: number;
+  /** CoinGecko id or contract echoed from the request (`id` query param). */
+  query?: string;
   hours?: number;
+  interval?: string;
+  currency?: string;
+  count?: number;
+  changePct?: number;
+  source?: string;
+  cached?: boolean;
+  cacheTtlSec?: number;
   minUsd?: number;
   maxUsd?: number;
-  changePct?: number;
   series?: Array<Record<string, unknown>>;
   disclaimer?: string;
   [key: string]: unknown;
 }
 
 export interface SellerVetResponse {
+  vet_verdict: SellerVetVerdict;
+  /** Convenience alias of `vet_verdict` for 0.1.2 callers. */
   verdict: SellerVetVerdict;
   score: number;
+  flags?: string[];
+  ok?: boolean;
+  shop?: string;
+  route?: string;
+  product?: string;
+  checked_at?: string;
   url?: string;
   disclaimer?: string;
   reasons?: string[];
@@ -190,7 +229,8 @@ export async function fetchTradePreflight(
   if (!res.ok) {
     throw new Error(`Trade preflight failed: HTTP ${res.status}`);
   }
-  return await readResponseJsonLimited<TradePreflightResponse>(res);
+  const body = await readResponseJsonLimited<unknown>(res);
+  return parseTradePreflight(body) as TradePreflightResponse;
 }
 
 export interface GasMultiParams {
@@ -291,7 +331,8 @@ export async function fetchSellerVet(
   if (!res.ok) {
     throw new Error(`Seller vet failed: HTTP ${res.status}`);
   }
-  return await readResponseJsonLimited<SellerVetResponse>(res);
+  const body = await readResponseJsonLimited<unknown>(res);
+  return parseSellerVet(body) as SellerVetResponse;
 }
 
 function resolvePaidFetch(

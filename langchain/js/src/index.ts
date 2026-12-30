@@ -58,6 +58,7 @@ export {
   MAX_RESPONSE_BYTES,
   ResponseTooLargeError,
 } from "./read-response-json.js";
+export { ResponseParseError } from "./parse-response.js";
 export {
   createGasMultiTool,
   createLiveSellerCompileTool,

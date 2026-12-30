@@ -6,6 +6,7 @@ import type {
   TokenVerdictResponse,
   TradePreflightResponse,
 } from "./types.js";
+import { parseSellerVet, parseTradePreflight } from "./parse-response.js";
 import { readResponseJsonLimited } from "./read-response-json.js";
 
 const BASE = "https://signals.edge.report";
@@ -68,7 +69,8 @@ export async function fetchTradePreflight(
     buildTradePreflightUrl(token, chain, wallet),
   );
   if (!res.ok) throw new Error(`Trade preflight HTTP ${res.status}`);
-  return await readResponseJsonLimited<TradePreflightResponse>(res);
+  const body = await readResponseJsonLimited<unknown>(res);
+  return parseTradePreflight(body) as TradePreflightResponse;
 }
 
 export function buildGasMultiUrl(chains?: string): string {
@@ -112,7 +114,8 @@ export async function fetchSellerVet(
 ): Promise<SellerVetResponse> {
   const res = await getEdgeSignalsFetch()(buildSellerVetUrl(endpointUrl));
   if (!res.ok) throw new Error(`Seller vet HTTP ${res.status}`);
-  return await readResponseJsonLimited<SellerVetResponse>(res);
+  const body = await readResponseJsonLimited<unknown>(res);
+  return parseSellerVet(body) as SellerVetResponse;
 }
 
 export function buildTokenVerdictBatchUrl(

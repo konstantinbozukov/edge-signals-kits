@@ -1,0 +1,660 @@
+import {
+  DEFAULT_MAX_SPEND_USDC,
+  DEFAULT_TIMEOUT_MS,
+  PATHMINT_BASE,
+  REF_QUERY,
+  SIGNALS_BASE,
+  CATALOG_USD,
+  PAY_CLEARANCE_MIN_STAKE_USD,
+  ENV_MAX_SPEND,
+} from "./catalog.js";
+import { planChecks, type PlannedCheck } from "./plan.js";
+import { createSafeFetch, type FetchLike, type SafeFetchOptions } from "./safe-fetch.js";
+import {
+  readResponseJsonLimited,
+  readResponseTextLimited,
+} from "./read-response-json.js";
+import {
+  extractPayTo,
+  readPaymentRequiredFrom402,
+  type PaymentRequiredShape,
+} from "./x402-payment-required.js";
+import {
+  activePlanFromPlanChecks,
+  replanWithoutPayClearance,
+  type ActiveCheckPlan,
+} from "./pay-clearance-replan.js";
+import {
+  isAbortError,
+  mergeTimeoutSignal,
+  timeoutErrorMessage,
+} from "./fetch-timeout.js";
+import { assertSafeSellerUrl, SellerUrlValidationError } from "./validate-seller-url.js";
+import { createShopAllowlistFetch, hostnamesForBases } from "./allowlist-fetch.js";
+import {
+  createBudgetEnforcingFetch,
+} from "./budget-fetch.js";
+import { SessionBudget, BudgetRefusalError } from "./session-budget.js";
+import {
+  InputValidationError,
+  resolveMaxSpendUsdc,
+  validateNonNegativeFinite,
+  validatePositiveFinite,
+} from "./validate-input.js";
+import {
+  combineLevels,
+  mapCheckBody,
+  type OutcomeLevel,
+} from "./verdict.js";
+import { formatUsdc } from "./format-usdc.js";
+
+const TOKEN_RE = /^0x[a-fA-F0-9]{40}$/;
+
+export interface CheckBeforePayInput {
+  sellerUrl?: string;
+  amountUsd?: number;
+  token?: string;
+  chain?: string;
+  maxSpendUsdc?: number;
+  timeoutMs?: number;
+}
+
+export interface CheckEvidence {
+  kind: string;
+  httpStatus: number;
+  priceUsd?: number;
+  body: unknown;
+  error?: string;
+  ran: boolean;
+}
+
+export interface CheckBeforePayResult {
+  outcome: OutcomeLevel | "payment_required";
+  reasons: string[];
+  plannedChecks: Array<{
+    kind: string;
+    priceUsd: number;
+    rationale: string;
+    endpoint: string;
+  }>;
+  estimatedSpendUsd: number;
+  actualSpendUsd: number;
+  /** True when USDC spend was recorded on an outbound payment but the paid response failed or timed out. */
+  paymentSpendUncertain?: boolean;
+  evidence: CheckEvidence[];
+  howToPay?: string;
+}
+
+export interface CheckBeforePayOptions {
+  /**
+   * Given a budget-checked plain transport, return paying fetch
+   * (e.g. transport => wrapFetchWithPayment(transport, client)).
+   */
+  createPayingFetch?: (budgetedTransport: FetchLike) => FetchLike;
+  signalsBaseUrl?: string;
+  pathmintBaseUrl?: string;
+  safeFetch?: SafeFetchOptions;
+  ref?: string;
+  envMaxSpendUsdc?: string;
+}
+
+function withRef(url: URL, ref: string): void {
+  url.searchParams.set("ref", ref);
+}
+
+async function fetchPayClearanceQuote(
+  plainFetch: FetchLike,
+  stakeUsd: number,
+  pathmintBase: string,
+  timeoutMs: number,
+): Promise<{ recommend?: string } | null> {
+  const url = new URL("/v1/paths/x402-pay-clearance/quote", pathmintBase);
+  url.searchParams.set("stake_usd", String(stakeUsd));
+  const { signal, dispose } = mergeTimeoutSignal(timeoutMs);
+  try {
+    const res = await plainFetch(url, { method: "GET", signal });
+    if (!res.ok) return null;
+    return readResponseJsonLimited(res, undefined, signal);
+  } catch {
+    return null;
+  } finally {
+    dispose();
+  }
+}
+
+export interface Seller402Probe {
+  /** Parsed x402 terms (header wins over body, same as @x402/fetch). */
+  paymentRequired?: PaymentRequiredShape;
+  payTo?: string;
+}
+
+async function probeSeller402(
+  plainFetch: FetchLike,
+  sellerUrl: string,
+  timeoutMs: number,
+): Promise<Seller402Probe | null> {
+  const { signal, dispose } = mergeTimeoutSignal(timeoutMs);
+  try {
+    const res = await plainFetch(sellerUrl, { method: "GET", signal });
+    if (res.status !== 402) return null;
+
+    let paymentRequired: PaymentRequiredShape | undefined;
+    try {
+      paymentRequired = await readPaymentRequiredFrom402(res.clone(), {
+        signal,
+      });
+    } catch {
+      return { paymentRequired: undefined, payTo: undefined };
+    }
+    const payTo = extractPayTo(paymentRequired);
+    return { paymentRequired, payTo };
+  } finally {
+    dispose();
+  }
+}
+
+async function runOneCheck(
+  planned: PlannedCheck,
+  ctx: {
+    shopFetch: FetchLike;
+    signalsBase: string;
+    pathmintBase: string;
+    ref: string;
+    sellerUrl?: string;
+    amountUsd?: number;
+    token?: string;
+    chain: string;
+    timeoutMs: number;
+    sellerPaymentRequired?: PaymentRequiredShape;
+  },
+): Promise<CheckEvidence> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ctx.timeoutMs);
+  const init = { signal: controller.signal };
+
+  try {
+    if (planned.kind === "pathmint-ping") {
+      const url = new URL("/v1/ping", ctx.pathmintBase);
+      url.searchParams.set("url", ctx.sellerUrl!);
+      withRef(url, ctx.ref);
+      const res = await ctx.shopFetch(url, { ...init, method: "GET" });
+      if (res.status === 402) {
+        return {
+          kind: planned.kind,
+          httpStatus: 402,
+          body: await res.clone().json().catch(() => null),
+          error: "Payment not completed (HTTP 402).",
+          ran: false,
+        };
+      }
+      if (!res.ok) {
+        return {
+          kind: planned.kind,
+          httpStatus: res.status,
+          body: null,
+          error: `HTTP ${res.status}`,
+          ran: false,
+        };
+      }
+      const body = await readResponseJsonLimited<Record<string, unknown>>(
+        res,
+        undefined,
+        controller.signal,
+      );
+      return {
+        kind: planned.kind,
+        httpStatus: 200,
+        priceUsd: undefined,
+        body,
+        ran: true,
+      };
+    }
+
+    if (planned.kind === "pathmint-seller-vet") {
+      const url = new URL("/v1/seller/vet", ctx.pathmintBase);
+      url.searchParams.set("url", ctx.sellerUrl!);
+      withRef(url, ctx.ref);
+      const res = await ctx.shopFetch(url, { ...init, method: "GET" });
+      if (res.status === 402) {
+        return {
+          kind: planned.kind,
+          httpStatus: 402,
+          body: await res.clone().json().catch(() => null),
+          error: "Payment not completed (HTTP 402).",
+          ran: false,
+        };
+      }
+      if (!res.ok) {
+        return {
+          kind: planned.kind,
+          httpStatus: res.status,
+          body: null,
+          error: `HTTP ${res.status}`,
+          ran: false,
+        };
+      }
+      const body = await readResponseJsonLimited<Record<string, unknown>>(
+        res,
+        undefined,
+        controller.signal,
+      );
+      return {
+        kind: planned.kind,
+        httpStatus: 200,
+        body,
+        ran: true,
+      };
+    }
+
+    if (planned.kind === "pathmint-pay-clearance") {
+      const url = new URL("/v1/paths/x402-pay-clearance/compile", ctx.pathmintBase);
+      withRef(url, ctx.ref);
+      const payload: Record<string, unknown> = {
+        amountUsd: ctx.amountUsd,
+      };
+      if (ctx.sellerPaymentRequired) {
+        payload.paymentRequired = ctx.sellerPaymentRequired;
+      }
+      const res = await ctx.shopFetch(url, {
+        ...init,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 402) {
+        return {
+          kind: planned.kind,
+          httpStatus: 402,
+          body: await res.clone().json().catch(() => null),
+          error: "Payment not completed (HTTP 402).",
+          ran: false,
+        };
+      }
+      if (!res.ok) {
+        return {
+          kind: planned.kind,
+          httpStatus: res.status,
+          body: null,
+          error: `HTTP ${res.status}`,
+          ran: false,
+        };
+      }
+      const body = await readResponseJsonLimited<Record<string, unknown>>(
+        res,
+        undefined,
+        controller.signal,
+      );
+      return { kind: planned.kind, httpStatus: 200, body, ran: true };
+    }
+
+    if (planned.kind === "edge-token-verdict") {
+      const url = new URL("/v1/token-verdict", ctx.signalsBase);
+      url.searchParams.set("token", ctx.token!);
+      url.searchParams.set("chain", ctx.chain);
+      withRef(url, ctx.ref);
+      const res = await ctx.shopFetch(url, { ...init, method: "GET" });
+      if (res.status === 402) {
+        return {
+          kind: planned.kind,
+          httpStatus: 402,
+          body: await res.clone().json().catch(() => null),
+          error: "Payment not completed (HTTP 402).",
+          ran: false,
+        };
+      }
+      if (!res.ok) {
+        return {
+          kind: planned.kind,
+          httpStatus: res.status,
+          body: null,
+          error: `HTTP ${res.status}`,
+          ran: false,
+        };
+      }
+      const body = await readResponseJsonLimited<Record<string, unknown>>(
+        res,
+        undefined,
+        controller.signal,
+      );
+      return { kind: planned.kind, httpStatus: 200, body, ran: true };
+    }
+
+    if (planned.kind === "edge-token-risk") {
+      const url = new URL("/v1/token-risk", ctx.signalsBase);
+      url.searchParams.set("address", ctx.token!);
+      url.searchParams.set("chain", ctx.chain);
+      withRef(url, ctx.ref);
+      const res = await ctx.shopFetch(url, { ...init, method: "GET" });
+      if (res.status === 402) {
+        return {
+          kind: planned.kind,
+          httpStatus: 402,
+          body: await res.clone().json().catch(() => null),
+          error: "Payment not completed (HTTP 402).",
+          ran: false,
+        };
+      }
+      if (!res.ok) {
+        return {
+          kind: planned.kind,
+          httpStatus: res.status,
+          body: null,
+          error: `HTTP ${res.status}`,
+          ran: false,
+        };
+      }
+      const body = await readResponseJsonLimited<Record<string, unknown>>(
+        res,
+        undefined,
+        controller.signal,
+      );
+      return { kind: planned.kind, httpStatus: 200, body, ran: true };
+    }
+
+    return {
+      kind: planned.kind,
+      httpStatus: 0,
+      body: null,
+      error: "Unknown check kind",
+      ran: false,
+    };
+  } catch (err) {
+    const message = isAbortError(err)
+      ? timeoutErrorMessage(ctx.timeoutMs, planned.kind)
+      : err instanceof Error
+        ? err.message
+        : String(err);
+    return {
+      kind: planned.kind,
+      httpStatus: 0,
+      body: null,
+      error: message,
+      ran: false,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function checkBeforePay(
+  input: CheckBeforePayInput,
+  options: CheckBeforePayOptions = {},
+): Promise<CheckBeforePayResult> {
+  const reasons: string[] = [];
+
+  try {
+    validateNonNegativeFinite(input.amountUsd, "amountUsd");
+    const maxSpendUsdc = resolveMaxSpendUsdc(
+      input.maxSpendUsdc,
+      options.envMaxSpendUsdc ?? process.env[ENV_MAX_SPEND],
+      DEFAULT_MAX_SPEND_USDC,
+    );
+    const timeoutMs = validatePositiveFinite(
+      input.timeoutMs,
+      "timeoutMs",
+      DEFAULT_TIMEOUT_MS,
+    );
+
+    const signalsBase = options.signalsBaseUrl ?? SIGNALS_BASE;
+    const pathmintBase = options.pathmintBaseUrl ?? PATHMINT_BASE;
+    const ref = options.ref ?? REF_QUERY;
+    const chain = input.chain ?? "base";
+    const plainFetch = createSafeFetch(
+      globalThis.fetch.bind(globalThis),
+      options.safeFetch,
+    );
+
+    if (!input.sellerUrl && !input.token) {
+      return {
+        outcome: "unknown",
+        reasons: ["Provide sellerUrl and/or token to check."],
+        plannedChecks: [],
+        estimatedSpendUsd: 0,
+        actualSpendUsd: 0,
+        evidence: [],
+      };
+    }
+
+    if (input.token && !TOKEN_RE.test(input.token)) {
+      return {
+        outcome: "unknown",
+        reasons: ["token must be a 0x-prefixed 40-hex ERC-20 address."],
+        plannedChecks: [],
+        estimatedSpendUsd: 0,
+        actualSpendUsd: 0,
+        evidence: [],
+      };
+    }
+
+    let sellerUrl: string | undefined;
+    if (input.sellerUrl) {
+      try {
+        sellerUrl = assertSafeSellerUrl(input.sellerUrl);
+      } catch (err) {
+        const msg =
+          err instanceof SellerUrlValidationError ? err.message : String(err);
+        return {
+          outcome: "unknown",
+          reasons: [msg],
+          plannedChecks: [],
+          estimatedSpendUsd: 0,
+          actualSpendUsd: 0,
+          evidence: [],
+        };
+      }
+    }
+
+    let payClearanceRecommended: boolean | undefined;
+    const stake = input.amountUsd ?? 0;
+    if (sellerUrl && stake >= PAY_CLEARANCE_MIN_STAKE_USD) {
+      const quote = await fetchPayClearanceQuote(
+        plainFetch,
+        stake,
+        pathmintBase,
+        timeoutMs,
+      );
+      payClearanceRecommended = quote?.recommend === "BUY_COMPILE";
+      if (quote?.recommend && quote.recommend !== "BUY_COMPILE") {
+        reasons.push(
+          `Pay-clearance quote recommends ${quote.recommend} for stake $${formatUsdc(stake)}; using cheaper seller check.`,
+        );
+      }
+    }
+
+    const initialPlan = planChecks({
+      sellerUrl,
+      amountUsd: input.amountUsd,
+      token: input.token,
+      chain,
+      maxSpendUsdc,
+      payClearanceRecommended,
+    });
+
+    let activePlan: ActiveCheckPlan = activePlanFromPlanChecks(initialPlan);
+
+    if (initialPlan.checks.length === 0) {
+      return {
+        outcome: "unknown",
+        reasons: [...initialPlan.unaffordable],
+        plannedChecks: activePlan.plannedChecks,
+        estimatedSpendUsd: 0,
+        actualSpendUsd: 0,
+        evidence: [],
+        howToPay:
+          "Raise maxSpendUsdc or use a cheaper catalog tier. See README for Pathmint and Edge Signals prices.",
+      };
+    }
+
+    if (options.createPayingFetch === undefined) {
+      reasons.push(...activePlan.skipped, ...activePlan.unaffordable);
+      return {
+        outcome: "payment_required",
+        reasons: [
+          ...reasons,
+          `Estimated catalog total: $${formatUsdc(activePlan.estimatedSpendUsd)} (maxSpendUsdc $${formatUsdc(maxSpendUsdc)}). Live 402 quotes are enforced before any payment.`,
+          "Pass createPayingFetch (wrapFetchWithPayment on the budget-checked transport), or set X402_PAYER_PRIVATE_KEY for the MCP server (dedicated low-balance wallet recommended).",
+        ],
+        plannedChecks: activePlan.plannedChecks,
+        estimatedSpendUsd: activePlan.estimatedSpendUsd,
+        actualSpendUsd: 0,
+        evidence: [],
+        howToPay:
+          "Library: createPayingFetch: (t) => wrapFetchWithPayment(t, client) where client uses your signer. MCP: set X402_PAYER_PRIVATE_KEY (never commit). Optional CHECK_BEFORE_PAY_MAX_SPEND_USDC caps total spend.",
+      };
+    }
+
+    const budget = new SessionBudget(maxSpendUsdc);
+    const allowedHosts = hostnamesForBases(signalsBase, pathmintBase);
+    const budgetedPlain = createBudgetEnforcingFetch(
+      createSafeFetch(globalThis.fetch.bind(globalThis), options.safeFetch),
+      budget,
+    );
+    const rawPaying = options.createPayingFetch!(budgetedPlain);
+    const shopFetch = createShopAllowlistFetch(
+      createSafeFetch(rawPaying, options.safeFetch),
+      allowedHosts,
+    );
+
+    const planInput = {
+      sellerUrl,
+      amountUsd: input.amountUsd,
+      token: input.token,
+      chain,
+      maxSpendUsdc,
+    };
+
+    if (
+      sellerUrl &&
+      activePlan.checks.some((c) => c.kind === "pathmint-pay-clearance")
+    ) {
+      try {
+        const probe = await probeSeller402(plainFetch, sellerUrl, timeoutMs);
+        if (probe?.paymentRequired && probe.payTo) {
+          activePlan.sellerPaymentRequired = probe.paymentRequired;
+        } else {
+          activePlan = replanWithoutPayClearance(
+            planInput,
+            reasons,
+            probe
+              ? "Seller 402 probe has no payTo in parsed payment terms; using seller vet instead of pay-clearance compile."
+              : "Seller 402 probe did not return HTTP 402; using seller vet instead of pay-clearance compile.",
+          );
+        }
+      } catch (err) {
+        activePlan = replanWithoutPayClearance(
+          planInput,
+          reasons,
+          `Could not probe seller 402: ${err instanceof Error ? err.message : String(err)}; using seller vet instead of pay-clearance compile.`,
+        );
+      }
+    }
+
+    const evidence: CheckEvidence[] = [];
+    for (const planned of activePlan.checks) {
+      try {
+        const ev = await runOneCheck(planned, {
+          shopFetch,
+          signalsBase,
+          pathmintBase,
+          ref,
+          sellerUrl,
+          amountUsd: input.amountUsd,
+          token: input.token,
+          chain,
+          timeoutMs,
+          sellerPaymentRequired: activePlan.sellerPaymentRequired,
+        });
+        evidence.push(ev);
+      } catch (err) {
+        const msg =
+          err instanceof BudgetRefusalError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        evidence.push({
+          kind: planned.kind,
+          httpStatus: 0,
+          body: null,
+          error: msg,
+          ran: false,
+        });
+      }
+    }
+
+    const outcomeLevels: OutcomeLevel[] = [];
+    let anyFailedToRun = false;
+
+    for (const ev of evidence) {
+      if (!ev.ran || ev.error) {
+        anyFailedToRun = true;
+        if (ev.error) reasons.push(`${ev.kind}: ${ev.error}`);
+        outcomeLevels.push("unknown");
+        continue;
+      }
+      if (ev.httpStatus !== 200 || !ev.body || typeof ev.body !== "object") {
+        anyFailedToRun = true;
+        reasons.push(`${ev.kind}: missing or non-JSON evidence.`);
+        outcomeLevels.push("unknown");
+        continue;
+      }
+      const slice = mapCheckBody(
+        ev.kind as keyof typeof CATALOG_USD,
+        ev.body as Record<string, unknown>,
+      );
+      outcomeLevels.push(slice.level);
+      if (slice.reasons.length) {
+        reasons.push(...slice.reasons.map((r) => `${ev.kind}: ${r}`));
+      }
+      if (slice.level === "unknown") {
+        reasons.push(`${ev.kind}: upstream verdict not mapped — treated as unknown.`);
+      }
+    }
+
+    reasons.push(...activePlan.skipped, ...activePlan.unaffordable);
+
+    let outcome = combineLevels(outcomeLevels);
+    if (
+      anyFailedToRun ||
+      activePlan.unaffordable.length > 0 ||
+      activePlan.skipped.length > 0
+    ) {
+      if (outcome === "pass") outcome = "unknown";
+    }
+    if (
+      activePlan.checks.length === 1 &&
+      activePlan.checks[0].kind === "pathmint-ping" &&
+      outcome === "pass"
+    ) {
+      outcome = "warn";
+    }
+
+    if (budget.paymentSpendUncertain) {
+      reasons.push(
+        "A payment was sent but the paid HTTP response failed or timed out — spend is counted toward maxSpendUsdc; settlement outcome is uncertain.",
+      );
+    }
+
+    return {
+      outcome,
+      reasons: [...new Set(reasons)],
+      plannedChecks: activePlan.plannedChecks,
+      estimatedSpendUsd: activePlan.estimatedSpendUsd,
+      actualSpendUsd: budget.actualSpendUsd,
+      paymentSpendUncertain: budget.paymentSpendUncertain || undefined,
+      evidence,
+    };
+  } catch (err) {
+    if (err instanceof InputValidationError) {
+      return {
+        outcome: "unknown",
+        reasons: [err.message],
+        plannedChecks: [],
+        estimatedSpendUsd: 0,
+        actualSpendUsd: 0,
+        evidence: [],
+      };
+    }
+    throw err;
+  }
+}

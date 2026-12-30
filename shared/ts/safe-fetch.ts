@@ -1,5 +1,10 @@
 /** Shared x402-safe HTTP fetch wrapper (canonical copy for buyer clients). */
 
+import {
+  buildSafeFetchInit,
+  mergeRequestHeaders,
+} from "./merge-fetch-init.js";
+
 export const PAYMENT_HEADER_NAMES = ["payment-signature", "x-payment"] as const;
 
 export type FetchLike = (
@@ -69,7 +74,7 @@ export function createSafeFetch(
     const url = resolveRequestUrl(input);
     assertAllowedBaseUrl(url, options.allowHttpLocalhost);
 
-    const headers = new Headers(init?.headers);
+    const headers = mergeRequestHeaders(input, init);
     const host = url.hostname;
 
     if (hasPaymentHeaders(headers)) {
@@ -80,11 +85,7 @@ export function createSafeFetch(
       }
     }
 
-    const res = await fetchFn(input, {
-      ...init,
-      redirect: "manual",
-      headers,
-    });
+    const res = await fetchFn(input, buildSafeFetchInit(input, init, headers));
 
     if (res.status >= 300 && res.status < 400) {
       throw new SafeFetchError(
