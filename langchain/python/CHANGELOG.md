@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- **New helpers:** `fetch_token_verdict_batch`, `fetch_pay_clearance_compile`, `fetch_live_seller_compile`, `fetch_merchant_truth_compile` and LangChain tool factories — batch verdict (~**$0.16**), Pathmint pay-clearance / live-seller / merchant-truth compile (~**$0.25** / **$0.35** / **$0.55**). Shared `create_safe_http_post` for POST compiles. Examples use [`ref=edge-signals-kits`](https://github.com/konstantinbozukov/edge-signals-kits).
+- **Test:** `langchain/python/scripts/test_pack.sh` — wheel install in a fresh venv + x402 paid round-trip against a mock shop (new routes + trade preflight regression).
+
 ## 0.1.3
 
 - **Bugfix:** **PyPI 0.1.2 raised `ValidationError` after payment** because models required `verdict` while shops return `preflight_verdict` and `vet_verdict`. Upgrade from 0.1.2 is strongly recommended.

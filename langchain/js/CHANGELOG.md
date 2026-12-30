@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- **New helpers:** `fetchTokenVerdictBatch` / `createTokenVerdictBatchTool` — Edge Signals `GET /v1/token-verdict/batch?tokens=…&chain=base&ref=edge-signals-kits`, ~**$0.16** USDC.
+- **Pathmint compile helpers:** `fetchPayClearanceCompile`, `fetchLiveSellerCompile`, `fetchMerchantTruthCompile` and matching LangChain tools — `POST /v1/paths/x402-pay-clearance/compile` (~**$0.25**), `POST /v1/paths/x402-live-seller/compile` (~**$0.35**), `POST /v1/paths/x402-merchant-truth/compile` (~**$0.55**). Quickstarts append [`?ref=edge-signals-kits`](https://github.com/konstantinbozukov/edge-signals-kits).
+- **Test:** `npm run test:pack` — packed tarball install + full x402 paid round-trip against a local fake shop/facilitator (new routes + trade preflight regression).
+
 ## 0.1.3
 
 - **Bugfix:** `createSafeFetch` dropped `PAYMENT-SIGNATURE` on `@x402/fetch` paid retries (signed `Request` with no `init`). The documented double safe-fetch stack could loop on HTTP 402 instead of paying. Merges `Request` headers/method/body/signal with `init` before the inner fetch.

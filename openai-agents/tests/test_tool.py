@@ -57,7 +57,7 @@ def test_token_verdict_batch_function_tool():
 
     def getter(url: str):
         seen.append(url)
-        return Resp()
+        return Resp({})
 
     tool = TokenVerdictBatchFunctionTool(http_get=getter)
     assert tool.definition["name"] == "edge_signals_token_verdict_batch"

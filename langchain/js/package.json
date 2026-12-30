@@ -1,6 +1,6 @@
 {
   "name": "@konstantinbozukov/edge-signals-langchain",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "LangChain tools for x402-paid Edge Signals on Base (USDC): token verdict, trade preflight, gas, token history, and Pathmint seller vet.",
   "keywords": [
     "langchain",
@@ -30,6 +30,7 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
+    "test:pack": "node scripts/test-pack.mjs",
     "lint": "tsc --noEmit -p tsconfig.lint.json"
   },
   "peerDependencies": {

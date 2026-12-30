@@ -84,5 +84,51 @@
       "no_outside_settlements"
     ],
     "checked_at": "2026-08-08T12:00:00.000Z"
+  },
+  "token_verdict_batch": {
+    "product": "edge-signals-token-verdict-batch",
+    "count": 2,
+    "result_summary": {
+      "ok": 1,
+      "unknown": 1,
+      "degraded": 0
+    },
+    "verdicts": [
+      {
+        "product": "edge-signals-token-verdict",
+        "grade": "A",
+        "band": "SAFE",
+        "score": 92
+      },
+      {
+        "product": "edge-signals-token-verdict",
+        "verdict": "unknown",
+        "insufficientData": true
+      }
+    ],
+    "disclaimer": "Not financial advice."
+  },
+  "pay_clearance_compile": {
+    "product": "pathmint-compile",
+    "path_id": "x402-pay-clearance",
+    "verdict": "ABORT",
+    "stake_usd": 5,
+    "avoided_loss_if_abort_usd": 5,
+    "net_if_abort_usd": 4.75
+  },
+  "live_seller_compile": {
+    "product": "pathmint-compile",
+    "path_id": "x402-live-seller",
+    "scanned": 6,
+    "picks": [],
+    "ghosts": 4,
+    "unreachable": 1
+  },
+  "merchant_truth_compile": {
+    "product": "pathmint-compile",
+    "path_id": "x402-merchant-truth",
+    "outside_usd": 0.018,
+    "self_seed_usd": 0.057,
+    "unique_outside": 7
   }
 }

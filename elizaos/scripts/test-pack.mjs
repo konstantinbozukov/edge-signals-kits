@@ -8,6 +8,7 @@ import { generatePrivateKey } from "viem/accounts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const runnerSrc = join(root, "scripts/pack-paid-call.mjs");
+const fakeShopSrc = join(root, "../shared/ts/pack-fake-shop.mjs");
 const fixtures = join(root, "../shared/fixtures/openapi-examples.json");
 const privateKey = generatePrivateKey();
 
@@ -30,6 +31,7 @@ async function installAndRun(label, npmInstallArgs) {
     execSync(installCmd, { cwd: work, stdio: "inherit" });
     const runner = join(work, "pack-paid-call.mjs");
     await copyFile(runnerSrc, runner);
+    await copyFile(fakeShopSrc, join(work, "pack-fake-shop.mjs"));
     execSync(`node "${runner}"`, {
       cwd: work,
       stdio: "inherit",

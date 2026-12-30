@@ -23,8 +23,12 @@ The plugin registers only Token Verdict action/provider. Since 0.1.2 (vs npm 0.1
 | `fetchGasMulti` | `GET /v1/gas/multi` | ~$0.003 |
 | `fetchTokenHistory` | `GET /v1/token/history` | ~$0.003 |
 | `fetchSellerVet` | Pathmint `GET /v1/seller/vet` | ~$0.08 |
+| `fetchTokenVerdictBatch` | `GET /v1/token-verdict/batch` | ~$0.16 |
+| `fetchPayClearanceCompile` | Pathmint `POST /v1/paths/x402-pay-clearance/compile` | ~$0.25 |
+| `fetchLiveSellerCompile` | Pathmint `POST /v1/paths/x402-live-seller/compile` | ~$0.35 |
+| `fetchMerchantTruthCompile` | Pathmint `POST /v1/paths/x402-merchant-truth/compile` | ~$0.55 |
 
-Matching `build*Url` helpers and `PATHMINT_BASE` are exported; there are no new ElizaOS actions for these routes yet.
+Matching `build*Url` helpers and `PATHMINT_BASE` are exported; there are no new ElizaOS actions for these routes yet. Quickstarts use [`ref=edge-signals-kits`](https://github.com/konstantinbozukov/edge-signals-kits/tree/main/quickstarts).
 
 ```typescript
 import edgeSignalsPlugin from "@konstantinbozukov/plugin-edge-signals";
