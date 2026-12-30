@@ -114,6 +114,50 @@ export interface SellerVetResponse {
   [key: string]: unknown;
 }
 
+export interface TokenVerdictBatchResponse {
+  count?: number;
+  result_summary?: Record<string, number>;
+  verdicts?: Array<Record<string, unknown>>;
+  disclaimer?: string;
+  [key: string]: unknown;
+}
+
+export interface PayClearanceCompileBody {
+  payTo?: string;
+  amountUsd?: number;
+  stakeUsd?: number;
+  network?: string;
+  asset?: string;
+  paymentRequired?: unknown;
+  lookbackDays?: number;
+  seedWallets?: string[];
+}
+
+export interface PayClearanceCompileResponse {
+  [key: string]: unknown;
+}
+
+export interface LiveSellerCompileBody {
+  job: string;
+  amountUsd?: number;
+  stakeUsd?: number;
+  lookbackDays?: number;
+}
+
+export interface LiveSellerCompileResponse {
+  [key: string]: unknown;
+}
+
+export interface MerchantTruthCompileBody {
+  payTo: string;
+  lookbackDays?: number;
+  seedWallets?: string[];
+}
+
+export interface MerchantTruthCompileResponse {
+  [key: string]: unknown;
+}
+
 export interface TokenVerdictClientOptions {
   /** Injectable fetch (e.g. `wrapFetchWithPayment(createSafeFetch(fetch), x402Client)`). */
   fetchFn?: FetchLike;
@@ -289,4 +333,138 @@ export async function fetchSellerVet(
   }
   const body = await readResponseJsonLimited<unknown>(res);
   return parseSellerVet(body) as SellerVetResponse;
+}
+
+function resolvePaidFetch(
+  options: TokenVerdictClientOptions,
+): FetchLike {
+  const baseFetch = options.fetchFn ?? globalThis.fetch.bind(globalThis);
+  return options.hardenFetch === false
+    ? baseFetch
+    : createSafeFetch(baseFetch, options.safeFetch);
+}
+
+export interface TokenVerdictBatchParams {
+  tokens: string | string[];
+  chain?: string;
+  ref?: string;
+}
+
+export function buildTokenVerdictBatchUrl(
+  params: TokenVerdictBatchParams,
+  baseUrl = SIGNALS_BASE,
+): string {
+  const tokens =
+    typeof params.tokens === "string"
+      ? params.tokens
+      : params.tokens.join(",");
+  const url = new URL("/v1/token-verdict/batch", baseUrl);
+  url.searchParams.set("tokens", tokens);
+  url.searchParams.set("chain", params.chain ?? "base");
+  if (params.ref) url.searchParams.set("ref", params.ref);
+  return url.toString();
+}
+
+export async function fetchTokenVerdictBatch(
+  params: TokenVerdictBatchParams,
+  options: TokenVerdictClientOptions = {},
+): Promise<TokenVerdictBatchResponse> {
+  const fetchFn = resolvePaidFetch(options);
+  const target = buildTokenVerdictBatchUrl(params, options.baseUrl);
+  const res = await fetchFn(target, { method: "GET" });
+  if (!res.ok) {
+    throw new Error(`Token verdict batch failed: HTTP ${res.status}`);
+  }
+  return await readResponseJsonLimited<TokenVerdictBatchResponse>(res);
+}
+
+export interface PathmintCompileUrlParams {
+  ref?: string;
+}
+
+export function buildPayClearanceCompileUrl(
+  params: PathmintCompileUrlParams = {},
+  baseUrl = PATHMINT_BASE,
+): string {
+  const url = new URL("/v1/paths/x402-pay-clearance/compile", baseUrl);
+  if (params.ref) url.searchParams.set("ref", params.ref);
+  return url.toString();
+}
+
+export async function fetchPayClearanceCompile(
+  body: PayClearanceCompileBody,
+  options: TokenVerdictClientOptions & { ref?: string } = {},
+): Promise<PayClearanceCompileResponse> {
+  const fetchFn = resolvePaidFetch(options);
+  const target = buildPayClearanceCompileUrl(
+    { ref: options.ref },
+    options.pathmintBaseUrl ?? PATHMINT_BASE,
+  );
+  const res = await fetchFn(target, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Pay clearance compile failed: HTTP ${res.status}`);
+  }
+  return await readResponseJsonLimited<PayClearanceCompileResponse>(res);
+}
+
+export function buildLiveSellerCompileUrl(
+  params: PathmintCompileUrlParams = {},
+  baseUrl = PATHMINT_BASE,
+): string {
+  const url = new URL("/v1/paths/x402-live-seller/compile", baseUrl);
+  if (params.ref) url.searchParams.set("ref", params.ref);
+  return url.toString();
+}
+
+export async function fetchLiveSellerCompile(
+  body: LiveSellerCompileBody,
+  options: TokenVerdictClientOptions & { ref?: string } = {},
+): Promise<LiveSellerCompileResponse> {
+  const fetchFn = resolvePaidFetch(options);
+  const target = buildLiveSellerCompileUrl(
+    { ref: options.ref },
+    options.pathmintBaseUrl ?? PATHMINT_BASE,
+  );
+  const res = await fetchFn(target, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Live seller compile failed: HTTP ${res.status}`);
+  }
+  return await readResponseJsonLimited<LiveSellerCompileResponse>(res);
+}
+
+export function buildMerchantTruthCompileUrl(
+  params: PathmintCompileUrlParams = {},
+  baseUrl = PATHMINT_BASE,
+): string {
+  const url = new URL("/v1/paths/x402-merchant-truth/compile", baseUrl);
+  if (params.ref) url.searchParams.set("ref", params.ref);
+  return url.toString();
+}
+
+export async function fetchMerchantTruthCompile(
+  body: MerchantTruthCompileBody,
+  options: TokenVerdictClientOptions & { ref?: string } = {},
+): Promise<MerchantTruthCompileResponse> {
+  const fetchFn = resolvePaidFetch(options);
+  const target = buildMerchantTruthCompileUrl(
+    { ref: options.ref },
+    options.pathmintBaseUrl ?? PATHMINT_BASE,
+  );
+  const res = await fetchFn(target, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Merchant truth compile failed: HTTP ${res.status}`);
+  }
+  return await readResponseJsonLimited<MerchantTruthCompileResponse>(res);
 }

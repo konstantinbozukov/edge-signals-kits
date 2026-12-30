@@ -2,9 +2,13 @@ import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import {
   fetchGasMulti,
+  fetchLiveSellerCompile,
+  fetchMerchantTruthCompile,
+  fetchPayClearanceCompile,
   fetchSellerVet,
   fetchTokenHistory,
   fetchTokenVerdict,
+  fetchTokenVerdictBatch,
   fetchTradePreflight,
   type FetchLike,
   type TokenVerdictClientOptions,
@@ -115,6 +119,91 @@ export function createSellerVetTool(options: TokenVerdictClientOptions = {}) {
     }),
     func: async ({ url }) => {
       const out = await fetchSellerVet({ url }, options);
+      return JSON.stringify(out);
+    },
+  });
+}
+
+export function createTokenVerdictBatchTool(
+  options: TokenVerdictClientOptions = {},
+) {
+  return new DynamicStructuredTool({
+    name: "edge_signals_token_verdict_batch",
+    description:
+      "Paid Edge Signals batch token verdict (x402 ~$0.16 USDC on Base): graded due-diligence for 2–20 comma-separated ERC-20 contracts in one call.",
+    schema: z.object({
+      tokens: z
+        .string()
+        .describe("Comma-separated ERC-20 contract addresses (2–20)"),
+      chain: z.string().optional().default("base"),
+    }),
+    func: async ({ tokens, chain }) => {
+      const out = await fetchTokenVerdictBatch({ tokens, chain }, options);
+      return JSON.stringify(out);
+    },
+  });
+}
+
+export function createPayClearanceCompileTool(
+  options: TokenVerdictClientOptions = {},
+) {
+  return new DynamicStructuredTool({
+    name: "pathmint_x402_pay_clearance_compile",
+    description:
+      "Paid Pathmint pay-clearance compile (x402 ~$0.25 USDC on Base): CLEAR|CAUTION|ABORT before sending USDC to an x402 payTo.",
+    schema: z.object({
+      payTo: z.string().regex(/^0x[a-fA-F0-9]{40}$/).optional(),
+      amountUsd: z.number().positive().optional(),
+      lookbackDays: z.number().optional(),
+    }),
+    func: async ({ payTo, amountUsd, lookbackDays }) => {
+      const out = await fetchPayClearanceCompile(
+        { payTo, amountUsd, lookbackDays },
+        options,
+      );
+      return JSON.stringify(out);
+    },
+  });
+}
+
+export function createLiveSellerCompileTool(
+  options: TokenVerdictClientOptions = {},
+) {
+  return new DynamicStructuredTool({
+    name: "pathmint_x402_live_seller_compile",
+    description:
+      "Paid Pathmint live-seller compile (x402 ~$0.35 USDC on Base): up to 3 live x402 sellers for a job query.",
+    schema: z.object({
+      job: z.string().min(1),
+      amountUsd: z.number().positive().optional(),
+      lookbackDays: z.number().optional(),
+    }),
+    func: async ({ job, amountUsd, lookbackDays }) => {
+      const out = await fetchLiveSellerCompile(
+        { job, amountUsd, lookbackDays },
+        options,
+      );
+      return JSON.stringify(out);
+    },
+  });
+}
+
+export function createMerchantTruthCompileTool(
+  options: TokenVerdictClientOptions = {},
+) {
+  return new DynamicStructuredTool({
+    name: "pathmint_x402_merchant_truth_compile",
+    description:
+      "Paid Pathmint merchant-truth compile (x402 ~$0.55 USDC on Base): outside USDC payers vs self-seed for one payTo wallet.",
+    schema: z.object({
+      payTo: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+      lookbackDays: z.number().optional(),
+    }),
+    func: async ({ payTo, lookbackDays }) => {
+      const out = await fetchMerchantTruthCompile(
+        { payTo, lookbackDays },
+        options,
+      );
       return JSON.stringify(out);
     },
   });

@@ -2,7 +2,11 @@ import json
 from pathlib import Path
 
 from edge_signals_function_tool import (
+    LiveSellerCompileFunctionTool,
+    MerchantTruthCompileFunctionTool,
+    PayClearanceCompileFunctionTool,
     SellerVetFunctionTool,
+    TokenVerdictBatchFunctionTool,
     TokenVerdictFunctionTool,
     TradePreflightFunctionTool,
 )
@@ -46,3 +50,34 @@ def test_seller_vet_function_tool():
     out = tool.invoke("https://example.com/v1/paid")
     payload = json.loads(out)
     assert payload["vet_verdict"] == "CAUTION"
+
+
+def test_token_verdict_batch_function_tool():
+    seen: list[str] = []
+
+    def getter(url: str):
+        seen.append(url)
+        return Resp({})
+
+    tool = TokenVerdictBatchFunctionTool(http_get=getter)
+    assert tool.definition["name"] == "edge_signals_token_verdict_batch"
+    tool.invoke("0x1,0x2")
+    assert "token-verdict/batch" in seen[0]
+
+
+def test_pathmint_compile_function_tools():
+    posts: list[tuple[str, dict]] = []
+
+    def poster(url: str, json=None, **kwargs):
+        posts.append((url, json))
+        return type("R", (), {"status_code": 200, "json": lambda self: {"ok": True}})()
+
+    PayClearanceCompileFunctionTool(http_post=poster).invoke(
+        payTo="0x0000000000000000000000000000000000000001",
+        amountUsd=1.0,
+    )
+    LiveSellerCompileFunctionTool(http_post=poster).invoke(job="wallet")
+    MerchantTruthCompileFunctionTool(http_post=poster).invoke(
+        payTo="0x0000000000000000000000000000000000000001",
+    )
+    assert len(posts) == 3

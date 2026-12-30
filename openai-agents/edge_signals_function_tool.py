@@ -201,6 +201,164 @@ class SellerVetFunctionTool:
         return json.dumps(_read_json_limited(response))
 
 
+@dataclass
+class TokenVerdictBatchFunctionTool:
+    http_get: Callable[[str], Any]
+    chain: str = "base"
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "name": "edge_signals_token_verdict_batch",
+            "description": (
+                "Paid Edge Signals batch token verdict (x402 ~$0.16 USDC on Base) "
+                "for 2–20 comma-separated ERC-20 contracts."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tokens": {
+                        "type": "string",
+                        "description": "Comma-separated ERC-20 contract addresses",
+                    },
+                    "chain": {"type": "string"},
+                },
+                "required": ["tokens"],
+            },
+        }
+
+    def invoke(self, tokens: str, chain: str | None = None) -> str:
+        from urllib.parse import urlencode
+
+        url = (
+            f"{SIGNALS_BASE}/v1/token-verdict/batch?"
+            f"{urlencode({'tokens': tokens, 'chain': chain or self.chain})}"
+        )
+        response = self.http_get(url)
+        if getattr(response, "status_code", 200) >= 400:
+            raise RuntimeError(f"HTTP {getattr(response, 'status_code', '?')}")
+        return json.dumps(_read_json_limited(response))
+
+
+def _http_json_post(
+    http_post: Callable[..., Any],
+    url: str,
+    body: dict[str, Any],
+) -> Any:
+    response = http_post(url, json=body)
+    if getattr(response, "status_code", 200) >= 400:
+        raise RuntimeError(f"HTTP {getattr(response, 'status_code', '?')}")
+    return _read_json_limited(response)
+
+
+@dataclass
+class PayClearanceCompileFunctionTool:
+    http_post: Callable[..., Any]
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "name": "pathmint_x402_pay_clearance_compile",
+            "description": (
+                "Paid Pathmint pay-clearance compile (x402 ~$0.25 USDC on Base)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "payTo": {"type": "string"},
+                    "amountUsd": {"type": "number"},
+                    "lookbackDays": {"type": "integer"},
+                },
+            },
+        }
+
+    def invoke(
+        self,
+        payTo: str | None = None,
+        amountUsd: float | None = None,
+        lookbackDays: int | None = None,
+    ) -> str:
+        body: dict[str, Any] = {}
+        if payTo:
+            body["payTo"] = payTo
+        if amountUsd is not None:
+            body["amountUsd"] = amountUsd
+        if lookbackDays is not None:
+            body["lookbackDays"] = lookbackDays
+        url = f"{PATHMINT_BASE}/v1/paths/x402-pay-clearance/compile"
+        return json.dumps(_http_json_post(self.http_post, url, body))
+
+
+@dataclass
+class LiveSellerCompileFunctionTool:
+    http_post: Callable[..., Any]
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "name": "pathmint_x402_live_seller_compile",
+            "description": (
+                "Paid Pathmint live-seller compile (x402 ~$0.35 USDC on Base)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "job": {"type": "string"},
+                    "amountUsd": {"type": "number"},
+                    "lookbackDays": {"type": "integer"},
+                },
+                "required": ["job"],
+            },
+        }
+
+    def invoke(
+        self,
+        job: str,
+        amountUsd: float | None = None,
+        lookbackDays: int | None = None,
+    ) -> str:
+        body: dict[str, Any] = {"job": job}
+        if amountUsd is not None:
+            body["amountUsd"] = amountUsd
+        if lookbackDays is not None:
+            body["lookbackDays"] = lookbackDays
+        url = f"{PATHMINT_BASE}/v1/paths/x402-live-seller/compile"
+        return json.dumps(_http_json_post(self.http_post, url, body))
+
+
+@dataclass
+class MerchantTruthCompileFunctionTool:
+    http_post: Callable[..., Any]
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "name": "pathmint_x402_merchant_truth_compile",
+            "description": (
+                "Paid Pathmint merchant-truth compile (x402 ~$0.55 USDC on Base)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "payTo": {"type": "string"},
+                    "lookbackDays": {"type": "integer"},
+                },
+                "required": ["payTo"],
+            },
+        }
+
+    def invoke(self, payTo: str, lookbackDays: int | None = None) -> str:
+        body: dict[str, Any] = {"payTo": payTo}
+        if lookbackDays is not None:
+            body["lookbackDays"] = lookbackDays
+        url = f"{PATHMINT_BASE}/v1/paths/x402-merchant-truth/compile"
+        return json.dumps(_http_json_post(self.http_post, url, body))
+
+
 def _read_json_limited(response: Any, max_bytes: int = 64 * 1024) -> Any:
     content = getattr(response, "content", None)
     if content is not None and len(content) > max_bytes:

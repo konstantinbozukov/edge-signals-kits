@@ -117,3 +117,81 @@ export async function fetchSellerVet(
   const body = await readResponseJsonLimited<unknown>(res);
   return parseSellerVet(body) as SellerVetResponse;
 }
+
+export function buildTokenVerdictBatchUrl(
+  tokens: string | string[],
+  chain = "base",
+): string {
+  const list = typeof tokens === "string" ? tokens : tokens.join(",");
+  const url = new URL("/v1/token-verdict/batch", BASE);
+  url.searchParams.set("tokens", list);
+  url.searchParams.set("chain", chain);
+  return url.toString();
+}
+
+export async function fetchTokenVerdictBatch(
+  tokens: string | string[],
+  chain = "base",
+): Promise<Record<string, unknown>> {
+  const target = buildTokenVerdictBatchUrl(tokens, chain);
+  const res = await getEdgeSignalsFetch()(target);
+  if (!res.ok) throw new Error(`Token verdict batch HTTP ${res.status}`);
+  return await readResponseJsonLimited<Record<string, unknown>>(res);
+}
+
+export function buildPayClearanceCompileUrl(): string {
+  return new URL(
+    "/v1/paths/x402-pay-clearance/compile",
+    PATHMINT_BASE,
+  ).toString();
+}
+
+export async function fetchPayClearanceCompile(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const res = await getEdgeSignalsFetch()(buildPayClearanceCompileUrl(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Pay clearance compile HTTP ${res.status}`);
+  return await readResponseJsonLimited<Record<string, unknown>>(res);
+}
+
+export function buildLiveSellerCompileUrl(): string {
+  return new URL(
+    "/v1/paths/x402-live-seller/compile",
+    PATHMINT_BASE,
+  ).toString();
+}
+
+export async function fetchLiveSellerCompile(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const res = await getEdgeSignalsFetch()(buildLiveSellerCompileUrl(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Live seller compile HTTP ${res.status}`);
+  return await readResponseJsonLimited<Record<string, unknown>>(res);
+}
+
+export function buildMerchantTruthCompileUrl(): string {
+  return new URL(
+    "/v1/paths/x402-merchant-truth/compile",
+    PATHMINT_BASE,
+  ).toString();
+}
+
+export async function fetchMerchantTruthCompile(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const res = await getEdgeSignalsFetch()(buildMerchantTruthCompileUrl(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Merchant truth compile HTTP ${res.status}`);
+  return await readResponseJsonLimited<Record<string, unknown>>(res);
+}

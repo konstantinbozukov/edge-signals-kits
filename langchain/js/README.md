@@ -11,8 +11,12 @@ LangChain tools and x402 HTTP clients for [Edge Signals](https://signals.edge.re
 | `createGasMultiTool` | `GET /v1/gas/multi` | ~$0.003 |
 | `createTokenHistoryTool` | `GET /v1/token/history` | ~$0.003 |
 | `createSellerVetTool` | Pathmint `GET /v1/seller/vet` | ~$0.08 |
+| `createTokenVerdictBatchTool` | `GET /v1/token-verdict/batch` | ~$0.16 |
+| `createPayClearanceCompileTool` | Pathmint `POST /v1/paths/x402-pay-clearance/compile` | ~$0.25 |
+| `createLiveSellerCompileTool` | Pathmint `POST /v1/paths/x402-live-seller/compile` | ~$0.35 |
+| `createMerchantTruthCompileTool` | Pathmint `POST /v1/paths/x402-merchant-truth/compile` | ~$0.55 |
 
-Lower-level `fetch*` and `build*Url` helpers are exported for custom agents.
+Lower-level `fetch*` and `build*Url` helpers are exported for custom agents. Quickstarts and URL builders accept `ref=edge-signals-kits` — see [edge-signals-kits quickstarts](https://github.com/konstantinbozukov/edge-signals-kits/tree/main/quickstarts).
 
 ## Quick start (Token Verdict + trade preflight)
 

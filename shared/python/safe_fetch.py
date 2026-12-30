@@ -138,3 +138,61 @@ def create_safe_async_http_get(
         return _finalize_response(response, url, state)
 
     return safe_get
+
+
+def _invoke_post(
+    http_post: Callable[..., Any],
+    url: str,
+    call_kwargs: dict[str, Any],
+    fallback_kwargs: dict[str, Any],
+    *args: Any,
+) -> Any:
+    try:
+        result = http_post(url, *args, **call_kwargs)
+    except TypeError:
+        result = http_post(url, *args, **fallback_kwargs)
+
+    if inspect.isawaitable(result):
+        return result
+    return result
+
+
+def create_safe_http_post(
+    http_post: Callable[..., Any],
+    *,
+    allow_http_localhost: bool = False,
+) -> Callable[..., Any]:
+    """Wrap sync POST callables: same hardening as create_safe_http_get."""
+
+    state = _PaymentHostState()
+
+    def safe_post(url: str, *args: Any, **kwargs: Any) -> Any:
+        call_kwargs = _prepare_get_kwargs(url, kwargs, state, allow_http_localhost=allow_http_localhost)
+        fallback_kwargs = {k: v for k, v in call_kwargs.items() if k not in ("follow_redirects", "allow_redirects")}
+        try:
+            response = http_post(url, *args, **call_kwargs)
+        except TypeError:
+            response = http_post(url, *args, **fallback_kwargs)
+        if inspect.isawaitable(response):
+            raise TypeError("use create_safe_async_http_post for async http_post")
+        return _finalize_response(response, url, state)
+
+    return safe_post
+
+
+def create_safe_async_http_post(
+    http_post: Callable[..., Awaitable[Any] | Any],
+    *,
+    allow_http_localhost: bool = False,
+) -> Callable[..., Awaitable[Any]]:
+    """Wrap async POST (e.g. x402HttpxClient `.post`): same hardening as sync."""
+
+    state = _PaymentHostState()
+
+    async def safe_post(url: str, *args: Any, **kwargs: Any) -> Any:
+        call_kwargs = _prepare_get_kwargs(url, kwargs, state, allow_http_localhost=allow_http_localhost)
+        fallback_kwargs = {k: v for k, v in call_kwargs.items() if k not in ("follow_redirects", "allow_redirects")}
+        response = await _invoke_post(http_post, url, call_kwargs, fallback_kwargs, *args)
+        return _finalize_response(response, url, state)
+
+    return safe_post

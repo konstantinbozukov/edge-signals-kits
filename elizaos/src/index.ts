@@ -30,11 +30,19 @@ export {
   buildGasMultiUrl,
   buildTokenHistoryUrl,
   buildSellerVetUrl,
+  buildTokenVerdictBatchUrl,
+  buildPayClearanceCompileUrl,
+  buildLiveSellerCompileUrl,
+  buildMerchantTruthCompileUrl,
   fetchTokenVerdict,
   fetchTradePreflight,
   fetchGasMulti,
   fetchTokenHistory,
   fetchSellerVet,
+  fetchTokenVerdictBatch,
+  fetchPayClearanceCompile,
+  fetchLiveSellerCompile,
+  fetchMerchantTruthCompile,
 } from "./client.js";
 export { tokenVerdictBeforeSwapAction } from "./actions/tokenVerdictBeforeSwap.js";
 export { tokenVerdictProvider } from "./providers/tokenVerdictProvider.js";

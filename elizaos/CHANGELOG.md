@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- **Exported clients:** `fetchTokenVerdictBatch`, `fetchPayClearanceCompile`, `fetchLiveSellerCompile`, `fetchMerchantTruthCompile` and URL builders for batch token verdict (~**$0.16**) and Pathmint compile routes (~**$0.25** / **$0.35** / **$0.55**). Use [`?ref=edge-signals-kits`](https://github.com/konstantinbozukov/edge-signals-kits) in quickstarts.
+- **Test:** `npm run test:pack` now covers batch + pay-clearance paid calls (fake shop) in addition to Token Verdict and trade preflight regression.
+
 ## 0.1.4
 
 - **Bugfix:** `viem`, `@x402/fetch`, and `@x402/evm` are regular dependencies again so `npm install --omit=optional` still includes the libraries `loadX402Fetch` needs for paid calls.

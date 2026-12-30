@@ -119,6 +119,125 @@ class PathmintSellerVetTool:
         return json.dumps(_http_json(self.http_get, vet_url, error_prefix="Seller vet"))
 
 
+@dataclass
+class EdgeSignalsTokenVerdictBatchTool:
+    http_get: Callable[[str], Any]
+    name: str = "edge_signals_token_verdict_batch"
+    description: str = (
+        "Paid batch token verdict (x402 ~$0.16 USDC on Base): "
+        "graded due-diligence for 2–20 ERC-20 contracts in one call."
+    )
+
+    def run(self, tokens: str, chain: str = "base") -> str:
+        from urllib.parse import urlencode
+
+        url = (
+            f"{SIGNALS_BASE}/v1/token-verdict/batch?"
+            f"{urlencode({'tokens': tokens, 'chain': chain})}"
+        )
+        return json.dumps(
+            _http_json(self.http_get, url, error_prefix="Token verdict batch"),
+        )
+
+
+def _http_json_post(
+    http_post: Callable[..., Any],
+    url: str,
+    body: dict[str, Any],
+    *,
+    error_prefix: str = "HTTP",
+) -> Any:
+    response = http_post(url, json=body)
+    if getattr(response, "status_code", 200) >= 400:
+        raise RuntimeError(f"{error_prefix} {response.status_code}")
+    return _read_json_limited(response)
+
+
+@dataclass
+class PathmintPayClearanceCompileTool:
+    http_post: Callable[..., Any]
+    name: str = "pathmint_x402_pay_clearance_compile"
+    description: str = (
+        "Paid Pathmint pay-clearance compile (x402 ~$0.25 USDC on Base)."
+    )
+
+    def run(
+        self,
+        pay_to: str | None = None,
+        amount_usd: float | None = None,
+        lookback_days: int | None = None,
+    ) -> str:
+        body: dict[str, Any] = {}
+        if pay_to:
+            body["payTo"] = pay_to
+        if amount_usd is not None:
+            body["amountUsd"] = amount_usd
+        if lookback_days is not None:
+            body["lookbackDays"] = lookback_days
+        url = f"{PATHMINT_BASE}/v1/paths/x402-pay-clearance/compile"
+        return json.dumps(
+            _http_json_post(
+                self.http_post,
+                url,
+                body,
+                error_prefix="Pay clearance compile",
+            ),
+        )
+
+
+@dataclass
+class PathmintLiveSellerCompileTool:
+    http_post: Callable[..., Any]
+    name: str = "pathmint_x402_live_seller_compile"
+    description: str = (
+        "Paid Pathmint live-seller compile (x402 ~$0.35 USDC on Base)."
+    )
+
+    def run(
+        self,
+        job: str,
+        amount_usd: float | None = None,
+        lookback_days: int | None = None,
+    ) -> str:
+        body: dict[str, Any] = {"job": job}
+        if amount_usd is not None:
+            body["amountUsd"] = amount_usd
+        if lookback_days is not None:
+            body["lookbackDays"] = lookback_days
+        url = f"{PATHMINT_BASE}/v1/paths/x402-live-seller/compile"
+        return json.dumps(
+            _http_json_post(
+                self.http_post,
+                url,
+                body,
+                error_prefix="Live seller compile",
+            ),
+        )
+
+
+@dataclass
+class PathmintMerchantTruthCompileTool:
+    http_post: Callable[..., Any]
+    name: str = "pathmint_x402_merchant_truth_compile"
+    description: str = (
+        "Paid Pathmint merchant-truth compile (x402 ~$0.55 USDC on Base)."
+    )
+
+    def run(self, pay_to: str, lookback_days: int | None = None) -> str:
+        body: dict[str, Any] = {"payTo": pay_to}
+        if lookback_days is not None:
+            body["lookbackDays"] = lookback_days
+        url = f"{PATHMINT_BASE}/v1/paths/x402-merchant-truth/compile"
+        return json.dumps(
+            _http_json_post(
+                self.http_post,
+                url,
+                body,
+                error_prefix="Merchant truth compile",
+            ),
+        )
+
+
 def _read_json_limited(response: Any, max_bytes: int = 64 * 1024) -> Any:
     content = getattr(response, "content", None)
     if content is not None and len(content) > max_bytes:
