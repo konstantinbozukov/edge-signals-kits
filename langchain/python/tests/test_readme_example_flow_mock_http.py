@@ -1,4 +1,9 @@
-"""README examples must run verbatim (mocked HTTP / keys in unit tests)."""
+"""README example control flow with mocked HTTP (not paid x402).
+
+Paid README snippets against the fake shop run in ``scripts/test_pack.sh`` via
+``pack_readme_blocks.py``. These unit tests only assert that the same async/sync
+shapes (invoke, fetch, ainvoke) work without blocking the loop incorrectly.
+"""
 
 from __future__ import annotations
 
@@ -47,8 +52,8 @@ def readme_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("X402_PAYER_PRIVATE_KEY", "0x" + "11" * 32)
 
 
-def test_readme_async_httpx_example_verbatim(readme_env: None) -> None:
-    """Matches README: asyncio.run(main()) with tool.invoke, fetch, ainvoke."""
+def test_readme_async_httpx_example_flow_mock_http(readme_env: None) -> None:
+    """Same structure as README async httpx block; HTTP is mocked."""
 
     class MockHttp:
         async def get(self, url: str, **kwargs):
@@ -85,8 +90,8 @@ class _AsyncContext:
         return None
 
 
-def test_readme_sync_requests_example_verbatim(readme_env: None) -> None:
-    """Matches README sync requests example with mocked session.get."""
+def test_readme_sync_requests_example_flow_mock_http(readme_env: None) -> None:
+    """Same structure as README sync requests block; HTTP is mocked."""
 
     class MockSession:
         def get(self, url: str, **kwargs):

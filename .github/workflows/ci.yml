@@ -49,6 +49,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
+      - run: diff -q ../../shared/python/safe_fetch.py src/edge_signals_langchain/safe_fetch.py
       - run: python3 -m pytest
 
   crewai:

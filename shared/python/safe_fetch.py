@@ -91,6 +91,8 @@ def _redirect_kwarg_attempts(profile: str) -> list[dict[str, bool]]:
             {"follow_redirects": False, "allow_redirects": False},
             {"allow_redirects": False},
         ]
+    if profile == "minimal":
+        return []
     return [{"follow_redirects": False}, {"allow_redirects": False}]
 
 
@@ -130,6 +132,9 @@ def _call_http(
     redirect_attempts: list[dict[str, bool]],
     *args: Any,
 ) -> Any:
+    if not redirect_attempts:
+        return http_callable(url, *args, **base_kwargs)
+
     last_error: TypeError | None = None
     for redirect_kw in redirect_attempts:
         merged = {**base_kwargs, **redirect_kw}

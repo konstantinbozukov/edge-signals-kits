@@ -17,11 +17,17 @@ from x402.schemas.payments import PaymentRequired
 from x402.mechanisms.evm.exact.register import register_exact_evm_client
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+_SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_REPO_ROOT / "shared" / "python"))
+sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from pack_readme_blocks import (  # noqa: E402
+    run_readme_async_httpx_example,
+    run_readme_sync_requests_example,
+)
 
 from edge_signals_langchain import (  # noqa: E402
     EDGE_SIGNALS_KITS_REF,
-    create_trade_preflight_tool,
     fetch_live_seller_compile,
     fetch_merchant_truth_compile,
     fetch_pay_clearance_compile,
@@ -240,11 +246,8 @@ def main() -> None:
         assert truth.model_dump().get("unique_outside") == 7
         assert payments.get("merchant-truth", 0) > 0
 
-        # README sync requests example (verbatim against fake shop + x402 requests)
-        os.environ["X402_PAYER_PRIVATE_KEY"] = pk
-        readme_preflight = create_trade_preflight_tool(session.get)
-        pre_out = readme_preflight.invoke({"token": t1})
-        assert "preflight_verdict" in pre_out
+        run_readme_sync_requests_example(pk=pk, fake_adapter=fake)
+        run_readme_async_httpx_example(pk=pk, fake_adapter=fake)
 
         print(
             "langchain python pack paid call ok",

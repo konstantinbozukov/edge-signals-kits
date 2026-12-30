@@ -16,7 +16,9 @@ LangChain `StructuredTool` factories and x402 HTTP clients for [Edge Signals](ht
 | `create_live_seller_compile_tool` | Pathmint `POST /v1/paths/x402-live-seller/compile` | ~$0.35 |
 | `create_merchant_truth_compile_tool` | Pathmint `POST /v1/paths/x402-merchant-truth/compile` | ~$0.55 |
 
-`fetch_*` / `afetch_*` and `build_*_url` functions are exported for custom agents. Pass a payment-enabled client’s `.get` / `.post` directly — the library auto-wraps async httpx (and sync clients) with safe payment/redirect hardening. Sync `fetch_*` and `tool.invoke` work inside `asyncio.run` (including the example below); native async code can `await afetch_*` or `await tool.ainvoke` without a worker thread. You can still call `create_safe_async_http_get` / `create_safe_async_http_post` yourself; pre-wrapped callables are not double-wrapped. Use `ref=edge-signals-kits` on URLs as in [quickstarts](https://github.com/konstantinbozukov/edge-signals-kits/tree/main/quickstarts).
+`fetch_*` / `afetch_*` and `build_*_url` functions are exported for custom agents. Pass a payment-enabled client’s `.get` / `.post` directly — the library auto-wraps async httpx (and sync clients) with safe payment/redirect hardening. You can still call `create_safe_async_http_get` / `create_safe_async_http_post` yourself; pre-wrapped callables are not double-wrapped. Use `ref=edge-signals-kits` on URLs as in [quickstarts](https://github.com/konstantinbozukov/edge-signals-kits/tree/main/quickstarts).
+
+**Sync vs async callers:** `fetch_*` and `tool.invoke` are synchronous. They work under `asyncio.run` when no loop is running yet (see the httpx example). If you call them from inside an **already running** event loop (for example from `async def main()`), the library runs the HTTP work on a background thread and **blocks the loop until that call returns**. Prefer `await afetch_*` or `await tool.ainvoke` in async agents and coroutines so the loop stays responsive.
 
 ### x402 async httpx (typical agent)
 
@@ -75,4 +77,4 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Pack / paid round-trip (wheel + fake shop): `scripts/test_pack.sh`.
+Pack / paid round-trip (wheel, fake shop, README blocks): `scripts/test_pack.sh`.
