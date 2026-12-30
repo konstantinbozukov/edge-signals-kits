@@ -16,7 +16,7 @@ LangChain `StructuredTool` factories and x402 HTTP clients for [Edge Signals](ht
 | `create_live_seller_compile_tool` | Pathmint `POST /v1/paths/x402-live-seller/compile` | ~$0.35 |
 | `create_merchant_truth_compile_tool` | Pathmint `POST /v1/paths/x402-merchant-truth/compile` | ~$0.55 |
 
-`fetch_*` and `build_*_url` functions are exported for custom agents. Pass a payment-enabled client’s `.get` / `.post` directly — the library auto-wraps async httpx (and sync clients) with the safe payment/redirect hardening. You can still call `create_safe_async_http_get` / `create_safe_async_http_post` yourself; pre-wrapped callables are not double-wrapped. Use `ref=edge-signals-kits` on URLs as in [quickstarts](https://github.com/konstantinbozukov/edge-signals-kits/tree/main/quickstarts).
+`fetch_*` / `afetch_*` and `build_*_url` functions are exported for custom agents. Pass a payment-enabled client’s `.get` / `.post` directly — the library auto-wraps async httpx (and sync clients) with safe payment/redirect hardening. Sync `fetch_*` and `tool.invoke` work inside `asyncio.run` (including the example below); native async code can `await afetch_*` or `await tool.ainvoke` without a worker thread. You can still call `create_safe_async_http_get` / `create_safe_async_http_post` yourself; pre-wrapped callables are not double-wrapped. Use `ref=edge-signals-kits` on URLs as in [quickstarts](https://github.com/konstantinbozukov/edge-signals-kits/tree/main/quickstarts).
 
 ### x402 async httpx (typical agent)
 

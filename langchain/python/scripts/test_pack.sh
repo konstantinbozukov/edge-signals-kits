@@ -15,10 +15,12 @@ rm -rf dist
 python3 -m build -q
 WHEEL="$(ls -1 dist/*.whl | head -1)"
 
-python3 -m pip install -q --target "$SITE" "$WHEEL" "x402[evm,requests]"
+python3 -m pip install -q --target "$SITE" "$WHEEL" "x402[evm,requests,httpx]" "pytest" "langchain-core" "pydantic"
 
 export PACK_TEST_PRIVATE_KEY="$PRIVATE_KEY"
 export PACK_FIXTURES_PATH="$FIXTURES"
 export PYTHONPATH="$SITE${PYTHONPATH:+:$PYTHONPATH}"
 python3 "$ROOT/scripts/pack_paid_call.py"
+export PYTHONPATH="$SITE${PYTHONPATH:+:$PYTHONPATH}"
+python3 -m pytest "$ROOT/tests/test_readme_examples.py" -q
 echo "langchain python pack test: ok"

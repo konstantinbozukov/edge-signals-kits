@@ -3,6 +3,8 @@
 ## 0.1.5
 
 - **Bugfix:** `fetch_*`, tools, and LangChain factories accept a payment-enabled httpx client’s `.get` / `.post` directly. Async callables (and `httpx.AsyncClient` bound methods) are auto-wrapped with `create_safe_async_http_get` / `create_safe_async_http_post`; sync clients still use the sync safe wrappers. Callables already wrapped with the `create_safe_*` helpers are not double-wrapped.
+- **Bugfix:** Sync `fetch_*` / `tool.invoke` now work under a running event loop (worker thread + dedicated loop) so the README async httpx example runs verbatim. Added `afetch_*` helpers and `tool.ainvoke` coroutines for native async agents.
+- **Security:** Safe HTTP wrappers detect `requests` vs `httpx` redirect kwargs; retries no longer drop `allow_redirects=False` when `follow_redirects` is rejected (fixes redirect following and payment-header bleed on sync requests clients). Per-client kwargs and awaitable-at-call-time handling for lambda/async wrappers.
 - README examples updated to match the supported setup (direct client methods; optional manual `create_safe_*` unchanged).
 
 ## 0.1.4
