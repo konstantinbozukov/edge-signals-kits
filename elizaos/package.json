@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@elizaos/core": "^2.0.5",
-    "@types/node": "^22.10.0",
+    "@types/node": "^26.6.12",
     "@x402/evm": "^2.35.0",
     "@x402/fetch": "^2.35.0",
     "tsup": "^8.3.5",
