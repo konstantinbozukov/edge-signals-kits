@@ -38,12 +38,16 @@ from .read_response_json import (
     read_response_json_limited_async,
 )
 from .safe_fetch import (
+    SAFE_HTTP_MARKER,
     SafeFetchError,
     assert_allowed_base_url,
     create_safe_async_http_get,
     create_safe_async_http_post,
     create_safe_http_get,
     create_safe_http_post,
+    harden_http_get,
+    harden_http_post,
+    is_async_http_callable,
 )
 from .tools import (
     create_gas_multi_tool,
@@ -102,6 +106,10 @@ __all__ = [
     "create_safe_async_http_get",
     "create_safe_http_post",
     "create_safe_async_http_post",
+    "harden_http_get",
+    "harden_http_post",
+    "is_async_http_callable",
+    "SAFE_HTTP_MARKER",
     "SafeFetchError",
     "read_response_json_limited",
     "read_response_json_limited_async",

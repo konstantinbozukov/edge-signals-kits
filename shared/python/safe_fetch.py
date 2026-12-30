@@ -7,6 +7,7 @@ from typing import Any, Awaitable, Callable
 from urllib.parse import urlparse
 
 PAYMENT_HEADER_NAMES = ("payment-signature", "x-payment")
+SAFE_HTTP_MARKER = "_edge_signals_safe_http"
 
 
 class SafeFetchError(RuntimeError):
@@ -82,6 +83,69 @@ def _finalize_response(response: Any, url: str, state: _PaymentHostState) -> Any
     return response
 
 
+def _unwrap_callable(http_callable: Callable[..., Any]) -> Callable[..., Any]:
+    return getattr(http_callable, "__func__", http_callable)
+
+
+def is_async_http_callable(http_callable: Callable[..., Any]) -> bool:
+    """True for coroutine functions and httpx.AsyncClient `.get` / `.post` bound methods."""
+
+    if inspect.iscoroutinefunction(http_callable):
+        return True
+
+    underlying = _unwrap_callable(http_callable)
+    if inspect.iscoroutinefunction(underlying):
+        return True
+
+    bound_self = getattr(http_callable, "__self__", None)
+    if bound_self is not None:
+        cls = type(bound_self)
+        module = getattr(cls, "__module__", "") or ""
+        if cls.__name__ == "AsyncClient" and module.startswith("httpx"):
+            return True
+
+    return False
+
+
+def _mark_safe_http(wrapper: Callable[..., Any]) -> Callable[..., Any]:
+    setattr(wrapper, SAFE_HTTP_MARKER, True)
+    return wrapper
+
+
+def harden_http_get(
+    http_get: Callable[..., Any],
+    *,
+    allow_http_localhost: bool = False,
+    harden_http: bool = True,
+) -> Callable[..., Any]:
+    """Apply safe GET wrapping; auto-select async vs sync based on the callable."""
+
+    if not harden_http:
+        return http_get
+    if getattr(http_get, SAFE_HTTP_MARKER, False):
+        return http_get
+    if is_async_http_callable(http_get):
+        return create_safe_async_http_get(http_get, allow_http_localhost=allow_http_localhost)
+    return create_safe_http_get(http_get, allow_http_localhost=allow_http_localhost)
+
+
+def harden_http_post(
+    http_post: Callable[..., Any],
+    *,
+    allow_http_localhost: bool = False,
+    harden_http: bool = True,
+) -> Callable[..., Any]:
+    """Apply safe POST wrapping; auto-select async vs sync based on the callable."""
+
+    if not harden_http:
+        return http_post
+    if getattr(http_post, SAFE_HTTP_MARKER, False):
+        return http_post
+    if is_async_http_callable(http_post):
+        return create_safe_async_http_post(http_post, allow_http_localhost=allow_http_localhost)
+    return create_safe_http_post(http_post, allow_http_localhost=allow_http_localhost)
+
+
 async def _invoke_get(
     http_get: Callable[..., Any],
     url: str,
@@ -119,7 +183,7 @@ def create_safe_http_get(
             raise TypeError("use create_safe_async_http_get for async http_get")
         return _finalize_response(response, url, state)
 
-    return safe_get
+    return _mark_safe_http(safe_get)
 
 
 def create_safe_async_http_get(
@@ -137,10 +201,10 @@ def create_safe_async_http_get(
         response = await _invoke_get(http_get, url, call_kwargs, fallback_kwargs, *args)
         return _finalize_response(response, url, state)
 
-    return safe_get
+    return _mark_safe_http(safe_get)
 
 
-def _invoke_post(
+async def _invoke_post(
     http_post: Callable[..., Any],
     url: str,
     call_kwargs: dict[str, Any],
@@ -153,7 +217,7 @@ def _invoke_post(
         result = http_post(url, *args, **fallback_kwargs)
 
     if inspect.isawaitable(result):
-        return result
+        return await result
     return result
 
 
@@ -177,7 +241,7 @@ def create_safe_http_post(
             raise TypeError("use create_safe_async_http_post for async http_post")
         return _finalize_response(response, url, state)
 
-    return safe_post
+    return _mark_safe_http(safe_post)
 
 
 def create_safe_async_http_post(
@@ -195,4 +259,4 @@ def create_safe_async_http_post(
         response = await _invoke_post(http_post, url, call_kwargs, fallback_kwargs, *args)
         return _finalize_response(response, url, state)
 
-    return safe_post
+    return _mark_safe_http(safe_post)

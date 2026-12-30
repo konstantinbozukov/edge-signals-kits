@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- **Bugfix:** `fetch_*`, tools, and LangChain factories accept a payment-enabled httpx client’s `.get` / `.post` directly. Async callables (and `httpx.AsyncClient` bound methods) are auto-wrapped with `create_safe_async_http_get` / `create_safe_async_http_post`; sync clients still use the sync safe wrappers. Callables already wrapped with the `create_safe_*` helpers are not double-wrapped.
+- README examples updated to match the supported setup (direct client methods; optional manual `create_safe_*` unchanged).
+
 ## 0.1.4
 
 - **New helpers:** `fetch_token_verdict_batch`, `fetch_pay_clearance_compile`, `fetch_live_seller_compile`, `fetch_merchant_truth_compile` and LangChain tool factories — batch verdict (~**$0.16**), Pathmint pay-clearance / live-seller / merchant-truth compile (~**$0.25** / **$0.35** / **$0.55**). Shared `create_safe_http_post` for POST compiles. Examples use [`ref=edge-signals-kits`](https://github.com/konstantinbozukov/edge-signals-kits).

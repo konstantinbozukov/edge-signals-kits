@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import inspect
 from typing import Any, Callable, Literal, Mapping
 from urllib.parse import urlencode
 
@@ -7,11 +9,7 @@ from pydantic import BaseModel, Field, computed_field, model_validator
 
 from .read_response_json import read_response_json_limited
 from .response_parse import model_from_payload
-from .safe_fetch import (
-    assert_allowed_base_url,
-    create_safe_http_get,
-    create_safe_http_post,
-)
+from .safe_fetch import assert_allowed_base_url, harden_http_get, harden_http_post
 
 SIGNALS_BASE = "https://signals.edge.report"
 PATHMINT_BASE = "https://pathmint.edge.report"
@@ -107,6 +105,21 @@ def build_token_verdict_url(token: str, chain: str = "base", base_url: str = SIG
     return f"{base_url.rstrip('/')}/v1/token-verdict?token={token}&chain={chain}"
 
 
+def _run_http_call(http_call: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    result = http_call(*args, **kwargs)
+    if not inspect.isawaitable(result):
+        return result
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(result)
+    raise RuntimeError(
+        "Async HTTP client used inside a running event loop; "
+        "use create_safe_async_http_get/post and await the client directly, "
+        "or pass a sync x402 client.",
+    )
+
+
 def fetch_token_verdict(
     token: str,
     *,
@@ -121,13 +134,13 @@ def fetch_token_verdict(
         raise ValueError("http_get is required (use x402-enabled httpx in production)")
 
     assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
-    getter = (
-        create_safe_http_get(http_get, allow_http_localhost=allow_http_localhost)
-        if harden_http
-        else http_get
+    getter = harden_http_get(
+        http_get,
+        allow_http_localhost=allow_http_localhost,
+        harden_http=harden_http,
     )
 
-    response = getter(url)
+    response = _run_http_call(getter, url)
     status = getattr(response, "status_code", None)
     if status is not None and status >= 400:
         raise RuntimeError(f"Token Verdict failed: HTTP {status}")
@@ -151,13 +164,13 @@ def _get_json(
         raise ValueError("http_get is required (use x402-enabled httpx in production)")
 
     assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
-    getter = (
-        create_safe_http_get(http_get, allow_http_localhost=allow_http_localhost)
-        if harden_http
-        else http_get
+    getter = harden_http_get(
+        http_get,
+        allow_http_localhost=allow_http_localhost,
+        harden_http=harden_http,
     )
 
-    response = getter(url)
+    response = _run_http_call(getter, url)
     status = getattr(response, "status_code", None)
     if status is not None and status >= 400:
         raise RuntimeError(f"HTTP {status}")
@@ -323,13 +336,13 @@ def _post_json(
         raise ValueError("http_post is required (use x402-enabled httpx in production)")
 
     assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
-    poster = (
-        create_safe_http_post(http_post, allow_http_localhost=allow_http_localhost)
-        if harden_http
-        else http_post
+    poster = harden_http_post(
+        http_post,
+        allow_http_localhost=allow_http_localhost,
+        harden_http=harden_http,
     )
 
-    response = poster(url, json=dict(body))
+    response = _run_http_call(poster, url, json=dict(body))
 
     status = getattr(response, "status_code", None)
     if status is not None and status >= 400:

@@ -16,9 +16,63 @@ LangChain `StructuredTool` factories and x402 HTTP clients for [Edge Signals](ht
 | `create_live_seller_compile_tool` | Pathmint `POST /v1/paths/x402-live-seller/compile` | ~$0.35 |
 | `create_merchant_truth_compile_tool` | Pathmint `POST /v1/paths/x402-merchant-truth/compile` | ~$0.55 |
 
-`fetch_*` and `build_*_url` functions are exported for custom agents. Wire `http_get` / `http_post` with a payment-enabled httpx client in production; tests mock HTTP. Use `ref=edge-signals-kits` on URLs as in [quickstarts](https://github.com/konstantinbozukov/edge-signals-kits/tree/main/quickstarts).
+`fetch_*` and `build_*_url` functions are exported for custom agents. Pass a payment-enabled client’s `.get` / `.post` directly — the library auto-wraps async httpx (and sync clients) with the safe payment/redirect hardening. You can still call `create_safe_async_http_get` / `create_safe_async_http_post` yourself; pre-wrapped callables are not double-wrapped. Use `ref=edge-signals-kits` on URLs as in [quickstarts](https://github.com/konstantinbozukov/edge-signals-kits/tree/main/quickstarts).
+
+### x402 async httpx (typical agent)
+
+```python
+import asyncio
+import os
+
+from eth_account import Account
+from x402 import x402Client
+from x402.http.clients import x402HttpxClient
+from x402.mechanisms.evm.exact.register import register_exact_evm_client
+
+from edge_signals_langchain import create_token_verdict_tool, fetch_token_verdict
+
+TOKEN = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+
+
+async def main() -> None:
+    pk = os.environ["X402_PAYER_PRIVATE_KEY"]
+    client = register_exact_evm_client(x402Client(), signer=Account.from_key(pk))
+    async with x402HttpxClient(client) as http:
+        tool = create_token_verdict_tool(http.get)
+        print(tool.invoke({"token": TOKEN}))
+        verdict = fetch_token_verdict(TOKEN, http_get=http.get)
+        print(verdict.band)
+
+
+asyncio.run(main())
+```
+
+### x402 sync requests
+
+```python
+import os
+
+import requests
+from eth_account import Account
+from x402 import x402ClientSync
+from x402.http.clients.requests import wrapRequestsWithPayment
+from x402.mechanisms.evm.exact.register import register_exact_evm_client
+
+from edge_signals_langchain import create_trade_preflight_tool
+
+pk = os.environ["X402_PAYER_PRIVATE_KEY"]
+client = register_exact_evm_client(x402ClientSync(), signer=Account.from_key(pk))
+session = wrapRequestsWithPayment(requests.Session(), client)
+
+tool = create_trade_preflight_tool(session.get)
+print(tool.invoke({"token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}))
+```
+
+Never commit private keys. Tests mock HTTP without x402.
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
+
+Pack / paid round-trip (wheel + fake shop): `scripts/test_pack.sh`.
