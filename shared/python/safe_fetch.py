@@ -7,6 +7,7 @@ from typing import Any, Awaitable, Callable
 from urllib.parse import urlparse
 
 PAYMENT_HEADER_NAMES = ("payment-signature", "x-payment")
+SAFE_HTTP_MARKER = "_edge_signals_safe_http"
 
 
 class SafeFetchError(RuntimeError):
@@ -43,13 +44,64 @@ class _PaymentHostState:
     host: str | None = None
 
 
-def _prepare_get_kwargs(
+def _unwrap_callable(http_callable: Callable[..., Any]) -> Callable[..., Any]:
+    return getattr(http_callable, "__func__", http_callable)
+
+
+def _http_client_redirect_profile(http_callable: Callable[..., Any]) -> str:
+    bound_self = getattr(http_callable, "__self__", None)
+    if bound_self is not None:
+        cls = type(bound_self)
+        mod = getattr(cls, "__module__", "") or ""
+        name = cls.__name__
+        if name == "Session" and mod.startswith("requests"):
+            return "requests"
+        if name in ("Client", "AsyncClient") and mod.startswith("httpx"):
+            return "httpx"
+
+    func = _unwrap_callable(http_callable)
+    try:
+        sig = inspect.signature(func)
+    except (TypeError, ValueError):
+        return "unknown"
+
+    params = sig.parameters
+    named_follow = "follow_redirects" in params
+    named_allow = "allow_redirects" in params
+    has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+    if named_allow and not named_follow:
+        return "requests"
+    if named_follow and not named_allow:
+        return "httpx"
+    if named_follow and named_allow:
+        return "both"
+    if has_varkw:
+        return "unknown"
+    return "minimal"
+
+
+def _redirect_kwarg_attempts(profile: str) -> list[dict[str, bool]]:
+    if profile == "requests":
+        return [{"allow_redirects": False}]
+    if profile == "httpx":
+        return [{"follow_redirects": False}]
+    if profile == "both":
+        return [
+            {"follow_redirects": False, "allow_redirects": False},
+            {"allow_redirects": False},
+        ]
+    return [{"follow_redirects": False}, {"allow_redirects": False}]
+
+
+def _prepare_request_kwargs(
     url: str,
     kwargs: dict[str, Any],
     state: _PaymentHostState,
+    http_callable: Callable[..., Any],
     *,
     allow_http_localhost: bool,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], list[dict[str, bool]]]:
     assert_allowed_base_url(url, allow_http_localhost=allow_http_localhost)
 
     host = urlparse(url).hostname
@@ -62,11 +114,32 @@ def _prepare_get_kwargs(
         elif host != state.host:
             headers = _strip_payment_headers(headers)
 
-    redirect_kwargs = {"follow_redirects": False, "allow_redirects": False}
-    call_kwargs = {**call_kw, **redirect_kwargs}
     if headers:
-        call_kwargs["headers"] = headers
-    return call_kwargs
+        call_kw["headers"] = headers
+
+    redirect_attempts = _redirect_kwarg_attempts(
+        _http_client_redirect_profile(http_callable),
+    )
+    return call_kw, redirect_attempts
+
+
+def _call_http(
+    http_callable: Callable[..., Any],
+    url: str,
+    base_kwargs: dict[str, Any],
+    redirect_attempts: list[dict[str, bool]],
+    *args: Any,
+) -> Any:
+    last_error: TypeError | None = None
+    for redirect_kw in redirect_attempts:
+        merged = {**base_kwargs, **redirect_kw}
+        try:
+            return http_callable(url, *args, **merged)
+        except TypeError as exc:
+            last_error = exc
+    if last_error is not None:
+        raise last_error
+    return http_callable(url, *args, **base_kwargs)
 
 
 def _finalize_response(response: Any, url: str, state: _PaymentHostState) -> Any:
@@ -82,18 +155,85 @@ def _finalize_response(response: Any, url: str, state: _PaymentHostState) -> Any
     return response
 
 
+async def _finalize_awaitable(
+    awaitable: Awaitable[Any],
+    url: str,
+    state: _PaymentHostState,
+) -> Any:
+    response = await awaitable
+    return _finalize_response(response, url, state)
+
+
+def is_async_http_callable(http_callable: Callable[..., Any]) -> bool:
+    """True for coroutine functions and httpx.AsyncClient `.get` / `.post` bound methods."""
+
+    if getattr(http_callable, SAFE_HTTP_MARKER, False):
+        return inspect.iscoroutinefunction(http_callable)
+
+    if inspect.iscoroutinefunction(http_callable):
+        return True
+
+    underlying = _unwrap_callable(http_callable)
+    if inspect.iscoroutinefunction(underlying):
+        return True
+
+    bound_self = getattr(http_callable, "__self__", None)
+    if bound_self is not None:
+        cls = type(bound_self)
+        module = getattr(cls, "__module__", "") or ""
+        if cls.__name__ == "AsyncClient" and module.startswith("httpx"):
+            return True
+
+    return False
+
+
+def _mark_safe_http(wrapper: Callable[..., Any]) -> Callable[..., Any]:
+    setattr(wrapper, SAFE_HTTP_MARKER, True)
+    return wrapper
+
+
+def harden_http_get(
+    http_get: Callable[..., Any],
+    *,
+    allow_http_localhost: bool = False,
+    harden_http: bool = True,
+) -> Callable[..., Any]:
+    """Apply safe GET wrapping; auto-select async vs sync based on the callable."""
+
+    if not harden_http:
+        return http_get
+    if getattr(http_get, SAFE_HTTP_MARKER, False):
+        return http_get
+    if is_async_http_callable(http_get):
+        return create_safe_async_http_get(http_get, allow_http_localhost=allow_http_localhost)
+    return create_safe_http_get(http_get, allow_http_localhost=allow_http_localhost)
+
+
+def harden_http_post(
+    http_post: Callable[..., Any],
+    *,
+    allow_http_localhost: bool = False,
+    harden_http: bool = True,
+) -> Callable[..., Any]:
+    """Apply safe POST wrapping; auto-select async vs sync based on the callable."""
+
+    if not harden_http:
+        return http_post
+    if getattr(http_post, SAFE_HTTP_MARKER, False):
+        return http_post
+    if is_async_http_callable(http_post):
+        return create_safe_async_http_post(http_post, allow_http_localhost=allow_http_localhost)
+    return create_safe_http_post(http_post, allow_http_localhost=allow_http_localhost)
+
+
 async def _invoke_get(
     http_get: Callable[..., Any],
     url: str,
-    call_kwargs: dict[str, Any],
-    fallback_kwargs: dict[str, Any],
+    base_kwargs: dict[str, Any],
+    redirect_attempts: list[dict[str, bool]],
     *args: Any,
 ) -> Any:
-    try:
-        result = http_get(url, *args, **call_kwargs)
-    except TypeError:
-        result = http_get(url, *args, **fallback_kwargs)
-
+    result = _call_http(http_get, url, base_kwargs, redirect_attempts, *args)
     if inspect.isawaitable(result):
         return await result
     return result
@@ -109,17 +249,15 @@ def create_safe_http_get(
     state = _PaymentHostState()
 
     def safe_get(url: str, *args: Any, **kwargs: Any) -> Any:
-        call_kwargs = _prepare_get_kwargs(url, kwargs, state, allow_http_localhost=allow_http_localhost)
-        fallback_kwargs = {k: v for k, v in call_kwargs.items() if k not in ("follow_redirects", "allow_redirects")}
-        try:
-            response = http_get(url, *args, **call_kwargs)
-        except TypeError:
-            response = http_get(url, *args, **fallback_kwargs)
-        if inspect.isawaitable(response):
-            raise TypeError("use create_safe_async_http_get for async http_get")
-        return _finalize_response(response, url, state)
+        base_kwargs, redirect_attempts = _prepare_request_kwargs(
+            url, kwargs, state, http_get, allow_http_localhost=allow_http_localhost,
+        )
+        result = _call_http(http_get, url, base_kwargs, redirect_attempts, *args)
+        if inspect.isawaitable(result):
+            return _finalize_awaitable(result, url, state)
+        return _finalize_response(result, url, state)
 
-    return safe_get
+    return _mark_safe_http(safe_get)
 
 
 def create_safe_async_http_get(
@@ -132,28 +270,25 @@ def create_safe_async_http_get(
     state = _PaymentHostState()
 
     async def safe_get(url: str, *args: Any, **kwargs: Any) -> Any:
-        call_kwargs = _prepare_get_kwargs(url, kwargs, state, allow_http_localhost=allow_http_localhost)
-        fallback_kwargs = {k: v for k, v in call_kwargs.items() if k not in ("follow_redirects", "allow_redirects")}
-        response = await _invoke_get(http_get, url, call_kwargs, fallback_kwargs, *args)
+        base_kwargs, redirect_attempts = _prepare_request_kwargs(
+            url, kwargs, state, http_get, allow_http_localhost=allow_http_localhost,
+        )
+        response = await _invoke_get(http_get, url, base_kwargs, redirect_attempts, *args)
         return _finalize_response(response, url, state)
 
-    return safe_get
+    return _mark_safe_http(safe_get)
 
 
-def _invoke_post(
+async def _invoke_post(
     http_post: Callable[..., Any],
     url: str,
-    call_kwargs: dict[str, Any],
-    fallback_kwargs: dict[str, Any],
+    base_kwargs: dict[str, Any],
+    redirect_attempts: list[dict[str, bool]],
     *args: Any,
 ) -> Any:
-    try:
-        result = http_post(url, *args, **call_kwargs)
-    except TypeError:
-        result = http_post(url, *args, **fallback_kwargs)
-
+    result = _call_http(http_post, url, base_kwargs, redirect_attempts, *args)
     if inspect.isawaitable(result):
-        return result
+        return await result
     return result
 
 
@@ -167,17 +302,15 @@ def create_safe_http_post(
     state = _PaymentHostState()
 
     def safe_post(url: str, *args: Any, **kwargs: Any) -> Any:
-        call_kwargs = _prepare_get_kwargs(url, kwargs, state, allow_http_localhost=allow_http_localhost)
-        fallback_kwargs = {k: v for k, v in call_kwargs.items() if k not in ("follow_redirects", "allow_redirects")}
-        try:
-            response = http_post(url, *args, **call_kwargs)
-        except TypeError:
-            response = http_post(url, *args, **fallback_kwargs)
-        if inspect.isawaitable(response):
-            raise TypeError("use create_safe_async_http_post for async http_post")
-        return _finalize_response(response, url, state)
+        base_kwargs, redirect_attempts = _prepare_request_kwargs(
+            url, kwargs, state, http_post, allow_http_localhost=allow_http_localhost,
+        )
+        result = _call_http(http_post, url, base_kwargs, redirect_attempts, *args)
+        if inspect.isawaitable(result):
+            return _finalize_awaitable(result, url, state)
+        return _finalize_response(result, url, state)
 
-    return safe_post
+    return _mark_safe_http(safe_post)
 
 
 def create_safe_async_http_post(
@@ -190,9 +323,10 @@ def create_safe_async_http_post(
     state = _PaymentHostState()
 
     async def safe_post(url: str, *args: Any, **kwargs: Any) -> Any:
-        call_kwargs = _prepare_get_kwargs(url, kwargs, state, allow_http_localhost=allow_http_localhost)
-        fallback_kwargs = {k: v for k, v in call_kwargs.items() if k not in ("follow_redirects", "allow_redirects")}
-        response = await _invoke_post(http_post, url, call_kwargs, fallback_kwargs, *args)
+        base_kwargs, redirect_attempts = _prepare_request_kwargs(
+            url, kwargs, state, http_post, allow_http_localhost=allow_http_localhost,
+        )
+        response = await _invoke_post(http_post, url, base_kwargs, redirect_attempts, *args)
         return _finalize_response(response, url, state)
 
-    return safe_post
+    return _mark_safe_http(safe_post)

@@ -8,6 +8,15 @@ from langchain_core.tools import StructuredTool
 from .client import (
     HttpGet,
     HttpPost,
+    afetch_gas_multi,
+    afetch_live_seller_compile,
+    afetch_merchant_truth_compile,
+    afetch_pay_clearance_compile,
+    afetch_seller_vet,
+    afetch_token_history,
+    afetch_token_verdict,
+    afetch_token_verdict_batch,
+    afetch_trade_preflight,
     fetch_gas_multi,
     fetch_live_seller_compile,
     fetch_merchant_truth_compile,
@@ -30,8 +39,13 @@ def create_token_verdict_tool(
         verdict = fetch_token_verdict(token, chain=chain, http_get=http_get)
         return json.dumps(verdict.model_dump())
 
+    async def _arun(token: str) -> str:
+        verdict = await afetch_token_verdict(token, chain=chain, http_get=http_get)
+        return json.dumps(verdict.model_dump())
+
     return StructuredTool.from_function(
         func=_run,
+        coroutine=_arun,
         name=name,
         description=(
             "Paid Edge Signals Token Verdict (x402 USDC on Base; price from HTTP 402 "
@@ -52,8 +66,15 @@ def create_trade_preflight_tool(
         )
         return json.dumps(out.model_dump())
 
+    async def _arun(token: str, chain: str = "base", wallet: str | None = None) -> str:
+        out = await afetch_trade_preflight(
+            token, chain=chain, wallet=wallet, http_get=http_get
+        )
+        return json.dumps(out.model_dump())
+
     return StructuredTool.from_function(
         func=_run,
+        coroutine=_arun,
         name=name,
         description=(
             "Paid Edge Signals trade preflight (x402 ~$0.05 USDC on Base): "

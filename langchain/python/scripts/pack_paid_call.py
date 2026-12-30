@@ -21,16 +21,13 @@ sys.path.insert(0, str(_REPO_ROOT / "shared" / "python"))
 
 from edge_signals_langchain import (  # noqa: E402
     EDGE_SIGNALS_KITS_REF,
+    create_trade_preflight_tool,
     fetch_live_seller_compile,
     fetch_merchant_truth_compile,
     fetch_pay_clearance_compile,
     fetch_token_verdict,
     fetch_token_verdict_batch,
     fetch_trade_preflight,
-)
-from safe_fetch import (  # noqa: E402
-    create_safe_http_get,
-    create_safe_http_post,
 )
 
 FIXTURES_PATH = Path(os.environ.get("PACK_FIXTURES_PATH", ""))
@@ -198,25 +195,22 @@ def main() -> None:
         def http_post(url: str, **kwargs):  # type: ignore[no-untyped-def]
             return session.post(url, **_strip_httpx_kwargs(kwargs))
 
-        safe_get = create_safe_http_get(http_get)
-        safe_post = create_safe_http_post(http_post)
-
         token = "0x" + "a" * 40
         t1 = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
         t2 = "0x4200000000000000000000000000000000000006"
 
-        verdict = fetch_token_verdict(token, http_get=safe_get)
+        verdict = fetch_token_verdict(token, http_get=http_get)
         assert verdict.band == "SAFE" and verdict.grade == "A"
         assert payments.get("token-verdict", 0) > 0
 
         preflight = fetch_trade_preflight(
-            t1, ref=EDGE_SIGNALS_KITS_REF, http_get=safe_get
+            t1, ref=EDGE_SIGNALS_KITS_REF, http_get=http_get
         )
         assert preflight.preflight_verdict == "GO"
         assert payments.get("trade-preflight", 0) > 0
 
         batch = fetch_token_verdict_batch(
-            f"{t1},{t2}", ref=EDGE_SIGNALS_KITS_REF, http_get=safe_get
+            f"{t1},{t2}", ref=EDGE_SIGNALS_KITS_REF, http_get=http_get
         )
         assert batch.model_dump().get("count") == 2
         assert payments.get("token-verdict-batch", 0) > 0
@@ -225,7 +219,7 @@ def main() -> None:
         clearance = fetch_pay_clearance_compile(
             {"payTo": pay_to, "amountUsd": 5},
             ref=EDGE_SIGNALS_KITS_REF,
-            http_post=safe_post,
+            http_post=http_post,
         )
         assert clearance.model_dump().get("verdict") == "ABORT"
         assert payments.get("pay-clearance", 0) > 0
@@ -233,7 +227,7 @@ def main() -> None:
         live = fetch_live_seller_compile(
             {"job": "wallet balance"},
             ref=EDGE_SIGNALS_KITS_REF,
-            http_post=safe_post,
+            http_post=http_post,
         )
         assert live.model_dump().get("scanned") == 6
         assert payments.get("live-seller", 0) > 0
@@ -241,10 +235,16 @@ def main() -> None:
         truth = fetch_merchant_truth_compile(
             {"payTo": pay_to},
             ref=EDGE_SIGNALS_KITS_REF,
-            http_post=safe_post,
+            http_post=http_post,
         )
         assert truth.model_dump().get("unique_outside") == 7
         assert payments.get("merchant-truth", 0) > 0
+
+        # README sync requests example (verbatim against fake shop + x402 requests)
+        os.environ["X402_PAYER_PRIVATE_KEY"] = pk
+        readme_preflight = create_trade_preflight_tool(session.get)
+        pre_out = readme_preflight.invoke({"token": t1})
+        assert "preflight_verdict" in pre_out
 
         print(
             "langchain python pack paid call ok",
