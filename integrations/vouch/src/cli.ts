@@ -81,7 +81,7 @@ Options:
   --after-package-json <path>
   --before-package-lock <path>  Pair with --after-package-lock
   --after-package-lock <path>
-  --workspace-root <dir>        Resolve relative paths (default: cwd)
+  --workspace-root <dir>        Resolve relative paths; git compare uses this repo (default: cwd)
   --npm <a,b,c>                 Explicit npm package names
   --pypi <a,b,c>                Explicit PyPI package names
   --pay                         Pay with x402 USDC (${ENV_PAYER_KEY})

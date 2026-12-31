@@ -1,17 +1,26 @@
 #!/usr/bin/env bash
-# Sample pre-commit hook: dry-run Vouch quotes for dependency changes vs HEAD.
-# Install: cp integrations/vouch/hooks/pre-commit.sample .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+# Dry-run Vouch quotes for staged dependency manifest changes vs HEAD.
+#
+# Inside edge-signals-kits: copies to .git/hooks/pre-commit (VOUCH_KITS_ROOT defaults to repo root).
+# External repo: set VOUCH_KITS_ROOT to an absolute path of your edge-signals-kits clone
+#   (build once: cd "$VOUCH_KITS_ROOT/integrations/vouch" && npm install && npm run build).
+#
+# Install:
+#   cp integrations/vouch/hooks/pre-commit.sample .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 
 set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
-VOUCH_DIR="$ROOT/integrations/vouch"
+VOUCH_KITS_ROOT="${VOUCH_KITS_ROOT:-$ROOT}"
+VOUCH_DIR="$VOUCH_KITS_ROOT/integrations/vouch"
+CLI="$VOUCH_DIR/dist/cli.js"
 
 if ! git diff --cached --name-only | grep -qE 'package(-lock)?\.json$'; then
   exit 0
 fi
 
-cd "$VOUCH_DIR"
-npm install --silent
-npm run build --silent
+if [ ! -f "$CLI" ]; then
+  echo "vouch-check: building once at $VOUCH_DIR (set VOUCH_KITS_ROOT for external repos)" >&2
+  (cd "$VOUCH_DIR" && npm install --silent && npm run build --silent)
+fi
 
-node dist/cli.js --git-base HEAD --workspace-root "$ROOT"
+node "$CLI" --git-base HEAD --workspace-root "$ROOT"
