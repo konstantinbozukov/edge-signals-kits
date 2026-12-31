@@ -33,6 +33,8 @@ Discovery: [catalog](https://signals.edge.report/v1/catalog) · [OpenAPI](https:
 | [`elizaos/`](elizaos/) | `@konstantinbozukov/plugin-edge-signals` (pre-swap action + verdict provider) |
 | [`starters/agentic-markets/`](starters/agentic-markets/) | ETHGlobal Agentic Markets hackathon starter (x402 + spend caps + Token Verdict) |
 | [`agentos/token-verdict/`](agentos/token-verdict/) | AgentOS skill — install with `agentos skills install … --source github` |
+| [`integrations/vouch/`](integrations/vouch/) | CI / pre-commit dependency screening via [Vouch](https://vouch.edge.report?ref=edge-signals-kits) (GitHub Action + CLI) |
+| [`integrations/mastra/`](integrations/mastra/) | [Mastra](https://mastra.ai) tools for paid Edge Signals & Pathmint routes (x402 USDC on Base) |
 
 ## MCP configuration
 

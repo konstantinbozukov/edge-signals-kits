@@ -60,6 +60,8 @@ async function main(): Promise<number> {
       "before-package-lock": { type: "string" },
       "after-package-lock": { type: "string" },
       "workspace-root": { type: "string" },
+      "package-json": { type: "string" },
+      "package-lock": { type: "string" },
       npm: { type: "string" },
       pypi: { type: "string" },
       pay: { type: "boolean", default: false },
@@ -82,6 +84,8 @@ Options:
   --before-package-lock <path>  Pair with --after-package-lock
   --after-package-lock <path>
   --workspace-root <dir>        Resolve relative paths (default: cwd)
+  --package-json <path>         With --git-base: path in git repo (default: package.json)
+  --package-lock <path>         With --git-base: lockfile path (default: package-lock.json)
   --npm <a,b,c>                 Explicit npm package names
   --pypi <a,b,c>                Explicit PyPI package names
   --pay                         Pay with x402 USDC (${ENV_PAYER_KEY})
@@ -107,6 +111,8 @@ Raw --diff is rejected (unreliable).
         packagesFromGitCompare({
           gitBase: values["git-base"],
           workspaceRoot,
+          packageJson: values["package-json"],
+          packageLock: values["package-lock"],
         }),
       );
     }
