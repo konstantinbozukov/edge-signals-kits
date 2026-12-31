@@ -2,13 +2,89 @@ name: CI
 
 on:
   push:
-    branches: [main, "cursor/**"]
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".gitignore"
+      - "**/.gitignore"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".gitignore"
+      - "**/.gitignore"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  langchain-js:
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ci: ${{ steps.filter.outputs.ci }}
+      langchain-js: ${{ steps.filter.outputs.langchain-js }}
+      elizaos: ${{ steps.filter.outputs.elizaos }}
+      langchain-python: ${{ steps.filter.outputs.langchain-python }}
+      crewai: ${{ steps.filter.outputs.crewai }}
+      openai-agents: ${{ steps.filter.outputs.openai-agents }}
+      quickstarts: ${{ steps.filter.outputs.quickstarts }}
+      agentic-markets-starter: ${{ steps.filter.outputs.agentic-markets-starter }}
+      agentos-token-verdict: ${{ steps.filter.outputs.agentos-token-verdict }}
+      check-before-pay: ${{ steps.filter.outputs.check-before-pay }}
+      integrations-vouch: ${{ steps.filter.outputs.integrations-vouch }}
+      integrations-mastra: ${{ steps.filter.outputs.integrations-mastra }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            ci:
+              - '.github/**'
+            langchain-js:
+              - 'langchain/js/**'
+              - 'shared/**'
+            elizaos:
+              - 'elizaos/**'
+            langchain-python:
+              - 'langchain/python/**'
+              - 'shared/python/**'
+            crewai:
+              - 'crewai/**'
+            openai-agents:
+              - 'openai-agents/**'
+            quickstarts:
+              - 'quickstarts/**'
+            agentic-markets-starter:
+              - 'starters/agentic-markets/**'
+            agentos-token-verdict:
+              - 'agentos/token-verdict/**'
+            check-before-pay:
+              - 'check-before-pay/**'
+            integrations-vouch:
+              - 'integrations/vouch/**'
+            integrations-mastra:
+              - 'integrations/mastra/**'
+
+  langchain-js:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.langchain-js == 'true')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: langchain/js
@@ -19,11 +95,23 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npm run lint
-      - run: npm run build
+      - name: Build
+        if: github.event_name != 'pull_request'
+        run: npm run build
       - run: npm test
 
   elizaos:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.elizaos == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: elizaos
@@ -34,12 +122,47 @@ jobs:
           node-version: "24"
       - run: npm install
       - run: npm run lint
-      - run: npm run build
+      - name: Build
+        if: github.event_name != 'pull_request'
+        run: npm run build
       - run: npm test
+
+  elizaos-pack:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'push' &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.elizaos == 'true')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: elizaos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install
+      - run: npm run build
       - run: npm run test:pack
 
   langchain-python:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.langchain-python == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: langchain/python
@@ -53,7 +176,17 @@ jobs:
       - run: python3 -m pytest
 
   crewai:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.crewai == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: crewai
@@ -66,7 +199,17 @@ jobs:
       - run: pytest
 
   openai-agents:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.openai-agents == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: openai-agents
@@ -79,7 +222,17 @@ jobs:
       - run: pytest
 
   quickstarts-node-syntax:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.quickstarts == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: quickstarts
@@ -92,7 +245,17 @@ jobs:
       - run: node --check node.mjs
 
   quickstarts-python:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.quickstarts == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -102,7 +265,17 @@ jobs:
       - run: python3 -m pytest quickstarts/tests
 
   agentic-markets-starter:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.agentic-markets-starter == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: starters/agentic-markets
@@ -113,11 +286,23 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npm run lint
-      - run: npm run build
+      - name: Build
+        if: github.event_name != 'pull_request'
+        run: npm run build
       - run: npm test
 
   agentos-token-verdict-skill:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.agentos-token-verdict == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: agentos/token-verdict
@@ -131,7 +316,17 @@ jobs:
       - run: pytest tests -q
 
   check-before-pay:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.check-before-pay == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: check-before-pay
@@ -142,13 +337,50 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npm run lint
-      - run: npm run validate:server-json
-      - run: npm run build
+      - name: Validate server JSON
+        if: github.event_name != 'pull_request'
+        run: npm run validate:server-json
+      - name: Build
+        if: github.event_name != 'pull_request'
+        run: npm run build
       - run: npm test
+
+  check-before-pay-pack:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'push' &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.check-before-pay == 'true')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: check-before-pay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npm run build
       - run: npm run test:pack
 
   integrations-vouch:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.integrations-vouch == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: integrations/vouch
@@ -159,15 +391,42 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npm run lint
-      - run: npm run build
+      - name: Build
+        if: github.event_name != 'pull_request'
+        run: npm run build
       - run: npm test
+
+  integrations-vouch-action:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'push' &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.integrations-vouch == 'true')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
       - name: Composite action dry-run
         uses: ./integrations/vouch/action
         with:
           npm-packages: lodash
 
   integrations-mastra:
+    needs: changes
+    if: |
+      always() && !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          (github.event_name == 'pull_request' || github.event_name == 'push') &&
+          (needs.changes.outputs.ci == 'true' || needs.changes.outputs.integrations-mastra == 'true')
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: integrations/mastra
@@ -178,5 +437,7 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npm run lint
-      - run: npm run build
+      - name: Build
+        if: github.event_name != 'pull_request'
+        run: npm run build
       - run: npm test
