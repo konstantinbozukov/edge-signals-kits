@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sample pre-commit hook: dry-run Vouch quotes on staged package.json / lockfile changes.
+# Sample pre-commit hook: dry-run Vouch quotes for dependency changes vs HEAD.
 # Install: cp integrations/vouch/hooks/pre-commit.sample .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 
 set -euo pipefail
@@ -14,13 +14,4 @@ cd "$VOUCH_DIR"
 npm install --silent
 npm run build --silent
 
-TMP_DIFF="$(mktemp)"
-git diff --cached -- package.json package-lock.json >"$TMP_DIFF" || true
-
-if [ ! -s "$TMP_DIFF" ]; then
-  rm -f "$TMP_DIFF"
-  exit 0
-fi
-
-node dist/cli.js --diff "$TMP_DIFF"
-rm -f "$TMP_DIFF"
+node dist/cli.js --git-base HEAD --workspace-root "$ROOT"

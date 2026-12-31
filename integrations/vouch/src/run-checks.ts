@@ -5,8 +5,11 @@ import {
 } from "./catalog.js";
 import type { FetchLike } from "./safe-fetch.js";
 import { createSafeFetch } from "./safe-fetch.js";
-import { SpendCap } from "./spend-cap.js";
-import { parseX402PriceUsdc } from "./x402-price.js";
+import {
+  defaultPerCallCap,
+  SessionSpendCap,
+} from "./session-spend-cap.js";
+import { enforcePaymentRequiredBudget, readPaymentRequiredFrom402 } from "./x402-payment-required.js";
 import { loadPayingFetch } from "./load-x402-fetch.js";
 import type { PackageRef } from "./parse-deps.js";
 import type { PackageCheckResult, RunSummary } from "./types.js";
@@ -43,7 +46,7 @@ export interface RunChecksOptions {
   freshDays?: number;
   privateKey?: string;
   fetch?: FetchLike;
-  spendCap?: SpendCap;
+  spendCap?: SessionSpendCap;
   allowHttpLocalhost?: boolean;
 }
 
@@ -53,30 +56,43 @@ export async function runChecks(
   const packages = opts.packages;
   const results: PackageCheckResult[] = [];
   let totalQuotedUsd = 0;
-  let totalSpentUsd = 0;
   let stoppedEarly = false;
   let stopReason: string | undefined;
 
-  let fetchFn: FetchLike;
   const spendCap =
     opts.spendCap ??
-    new SpendCap(PACKAGE_CHECK_PRICE_USD, opts.maxSpendUsd);
+    new SessionSpendCap(
+      defaultPerCallCap(opts.maxSpendUsd, PACKAGE_CHECK_PRICE_USD),
+      opts.maxSpendUsd,
+    );
 
+  let fetchFn: FetchLike;
   if (opts.pay) {
     if (!opts.privateKey && !opts.fetch) {
       throw new Error(
-        `Paid checks require ${"X402_PAYER_PRIVATE_KEY"} in the environment.`,
+        `Paid checks require X402_PAYER_PRIVATE_KEY in the environment.`,
       );
     }
-    fetchFn =
-      opts.fetch ??
-      (await loadPayingFetch(opts.privateKey!, spendCap, {
+    if (opts.fetch) {
+      fetchFn = opts.fetch;
+    } else {
+      fetchFn = await loadPayingFetch(opts.privateKey!, spendCap, {
         allowHttpLocalhost: opts.allowHttpLocalhost,
-      }));
+      });
+    }
   } else {
-    fetchFn = createSafeFetch(opts.fetch ?? fetch, {
+    const dryInner = createSafeFetch(opts.fetch ?? fetch, {
       allowHttpLocalhost: opts.allowHttpLocalhost,
     });
+    fetchFn = async (input, init) =>
+      spendCap.runExclusive(async () => {
+        const res = await dryInner(input, init);
+        if (res.status === 402) {
+          const paymentRequired = await readPaymentRequiredFrom402(res.clone());
+          enforcePaymentRequiredBudget(paymentRequired, spendCap, String(input));
+        }
+        return res;
+      });
   }
 
   for (const pkg of packages) {
@@ -101,12 +117,21 @@ export async function runChecks(
           });
           break;
         }
-        let quotedUsd: number;
-        try {
-          quotedUsd = await parseX402PriceUsdc(res.clone());
-        } catch {
-          quotedUsd = PACKAGE_CHECK_PRICE_USD;
+        const paymentRequired = await readPaymentRequiredFrom402(res.clone());
+        const accepts = paymentRequired.accepts ?? [];
+        if (!accepts.length || !accepts[0]?.amount) {
+          stoppedEarly = true;
+          stopReason = `Could not determine x402 quote for ${label}.`;
+          results.push({
+            package: pkg.name,
+            ecosystem: pkg.ecosystem,
+            status: "error",
+            error: stopReason,
+          });
+          break;
         }
+        const atomic = BigInt(accepts[0].amount);
+        const quotedUsd = Number(atomic) / 1_000_000;
         totalQuotedUsd += quotedUsd;
         results.push({
           package: pkg.name,
@@ -180,19 +205,16 @@ export async function runChecks(
     }
   }
 
-  totalSpentUsd = spendCap.sessionSpentUsdc;
-
   return {
     mode: opts.pay ? "pay" : "dry-run",
     packages: results,
     totalQuotedUsd,
-    totalSpentUsd,
+    totalSpentUsd: spendCap.sessionSpentUsdc,
     stoppedEarly,
     stopReason,
   };
 }
 
-/** OpenAPI example shape for tests. */
 export const VOUCH_OPENAPI_EXAMPLE = VOUCH_FIXTURE_VERDICT;
 
 export function worstVerdict(

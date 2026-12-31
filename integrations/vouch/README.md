@@ -1,8 +1,8 @@
 # Vouch dependency checker
 
-Screen **new** npm or PyPI dependencies before install using [Vouch](https://vouch.edge.report?ref=vouch-ci) (`GET /v1/package-check`, **$0.005** per check per [live OpenAPI](https://vouch.edge.report/openapi.json?ref=vouch-ci)).
+Screen **changed** npm or PyPI dependencies before install using [Vouch](https://vouch.edge.report?ref=vouch-ci) (`GET /v1/package-check`, **$0.005** per check per [live OpenAPI](https://vouch.edge.report/openapi.json?ref=vouch-ci)).
 
-Vouch is a **screening aid, not a guarantee**. It can flag hallucinated names, typosquats, very new packages, deprecations, and known vulnerabilities — but `ok` only means no issue was found in the checked sources.
+Vouch is a **screening aid, not a guarantee**.
 
 ## Install (local)
 
@@ -12,19 +12,18 @@ npm install
 npm run build
 ```
 
-## Dry-run (default) — quotes only
+## Resolve packages (JSON, not raw diffs)
 
-No USDC spent. Each package gets an HTTP **402** quote from the shop.
+Compare **parsed** `package.json` / `package-lock.json` before and after. Raw unified diffs are **rejected** (unreliable for nested lockfile entries, minified JSON, and non-dependency fields).
+
+```bash
+node dist/cli.js --git-base origin/main --workspace-root ../..
+```
+
+Explicit lists still work:
 
 ```bash
 node dist/cli.js --npm lodash
-```
-
-Example with a lockfile / `package.json` diff:
-
-```bash
-git diff HEAD -- package.json package-lock.json > /tmp/pkg.diff
-node dist/cli.js --diff /tmp/pkg.diff
 ```
 
 PyPI:
@@ -33,49 +32,48 @@ PyPI:
 node dist/cli.js --pypi requests,flask
 ```
 
-## Paid checks
-
-Requires an explicit **`--pay`** flag, **`--max-spend`** (USDC session cap), and payer key **only** from **`X402_PAYER_PRIVATE_KEY`** (never pass keys on the CLI).
+File pairs:
 
 ```bash
-export X402_PAYER_PRIVATE_KEY="0x…"   # throwaway Base wallet for agents only
+node dist/cli.js \
+  --before-package-json /tmp/pkg-before.json \
+  --after-package-json package.json \
+  --after-package-lock package-lock.json
+```
+
+## Dry-run (default)
+
+```bash
+node dist/cli.js --git-base HEAD~1 --workspace-root .
+```
+
+## Paid checks
+
+```bash
+export X402_PAYER_PRIVATE_KEY="0x…"
 node dist/cli.js --npm left-pad --pay --max-spend 0.02
 ```
 
-On upstream **503/504** or unknown verdicts, the CLI **stops** and does **not** treat unchecked packages as safe.
+x402 terms are validated from **PAYMENT-REQUIRED** / body via `@x402/core` (Base USDC only). Spend is recorded when the signed payment request is sent.
 
-Exit codes: `0` success (or caution), `1` any **block** verdict, `2` usage, `3` stopped on error.
-
-## GitHub Actions (composite action in this repo)
+## GitHub Actions (composite action)
 
 ```yaml
 - uses: ./integrations/vouch/action
   with:
-    diff-path: /tmp/pkg.diff
-    # pay: "true"
-    # max-spend-usd: "0.05"
-# secrets.X402_PAYER_PRIVATE_KEY only when pay: true
+    git-base: origin/main
+    # npm-packages: lodash
 ```
 
-Generate a diff in an earlier step, for example:
-
-```yaml
-- run: git diff origin/main...HEAD -- package.json package-lock.json > /tmp/pkg.diff
-```
-
-This action is **not** published to the GitHub Marketplace.
+Inputs are passed through environment variables; paths resolve against `${{ github.workspace }}`.
 
 ## Pre-commit hook
-
-Copy the sample hook and adjust paths if needed:
 
 ```bash
 cp integrations/vouch/hooks/pre-commit.sample .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 ```
 
-The sample runs **dry-run** quotes on staged `package.json` / `package-lock.json` changes.
-
 ## Contact
 
-Questions: [hello@edge.report](mailto:hello@edge.report)
+[hello@edge.report](mailto:hello@edge.report)

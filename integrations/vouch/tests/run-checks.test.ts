@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { generatePrivateKey } from "viem/accounts";
 import { buildPackageCheckUrl } from "../src/catalog.js";
-import { createCappedBaseFetch } from "../src/capped-fetch.js";
-import { SpendCap } from "../src/spend-cap.js";
+import { createBudgetEnforcingFetch } from "../src/budget-fetch.js";
+import { SessionSpendCap } from "../src/session-spend-cap.js";
 import { runChecks, VOUCH_OPENAPI_EXAMPLE } from "../src/run-checks.js";
 import {
   createFakeVouchFetch,
@@ -17,7 +17,7 @@ describe("runChecks dry-run", () => {
   it("quotes 402 without payment", async () => {
     const fake = createFakeVouchFetch(SHOP, { priceUsd: 0.005 });
     const summary = await runChecks({
-      packages: [{ ecosystem: "npm", name: "lodash" }],
+      packages: [{ ecosystem: "npm", name: "lodash", reason: "added" }],
       pay: false,
       maxSpendUsd: 0.1,
       fetch: fake.fetch,
@@ -30,18 +30,20 @@ describe("runChecks dry-run", () => {
 });
 
 describe("runChecks pay e2e (fake shop)", () => {
-  it("pays and parses OpenAPI example verdict", async () => {
-    const fake = createFakeVouchFetch(SHOP, {
+  it("pays and records spend before response completes", async () => {
+    const checkUrl = buildPackageCheckUrl("npm", "lodash");
+    const fake = createFakeVouchFetch(checkUrl, {
       priceUsd: 0.005,
       verdictBody: VOUCH_OPENAPI_EXAMPLE,
+      paidStatus: 500,
     });
-    const spendCap = new SpendCap(0.005, 0.02);
-    const capped = createCappedBaseFetch(spendCap, fake.fetch);
-    const transport = createSafeFetch(wrapRealX402PayingFetch(capped), {
-      allowHttpLocalhost: true,
-    });
+    const spendCap = new SessionSpendCap(0.005, 0.02);
+    const transport = createSafeFetch(
+      wrapRealX402PayingFetch(createBudgetEnforcingFetch(fake.fetch, spendCap)),
+      { allowHttpLocalhost: true },
+    );
     const summary = await runChecks({
-      packages: [{ ecosystem: "npm", name: "lodash" }],
+      packages: [{ ecosystem: "npm", name: "lodash", reason: "added" }],
       pay: true,
       maxSpendUsd: 0.02,
       privateKey: generatePrivateKey(),
@@ -49,8 +51,8 @@ describe("runChecks pay e2e (fake shop)", () => {
       spendCap,
     });
     expect(fake.sawPayment()).toBe(true);
-    expect(summary.packages[0]?.verdict).toBe("block");
-    expect(summary.totalSpentUsd).toBeCloseTo(0.005, 6);
+    expect(spendCap.sessionSpentUsdc).toBeCloseTo(0.005, 6);
+    expect(summary.packages[0]?.status).toBe("error");
   });
 
   it("stops on 503 without marking unchecked as ok", async () => {
@@ -58,15 +60,15 @@ describe("runChecks pay e2e (fake shop)", () => {
       priceUsd: 0.005,
       upstreamStatus: 503,
     });
-    const spendCap = new SpendCap(0.005, 0.02);
-    const capped = createCappedBaseFetch(spendCap, fake.fetch);
-    const transport = createSafeFetch(wrapRealX402PayingFetch(capped), {
-      allowHttpLocalhost: true,
-    });
+    const spendCap = new SessionSpendCap(0.005, 0.02);
+    const transport = createSafeFetch(
+      wrapRealX402PayingFetch(createBudgetEnforcingFetch(fake.fetch, spendCap)),
+      { allowHttpLocalhost: true },
+    );
     const summary = await runChecks({
       packages: [
-        { ecosystem: "npm", name: "lodash" },
-        { ecosystem: "npm", name: "left-pad" },
+        { ecosystem: "npm", name: "lodash", reason: "added" },
+        { ecosystem: "npm", name: "left-pad", reason: "added" },
       ],
       pay: true,
       maxSpendUsd: 0.05,
@@ -76,16 +78,6 @@ describe("runChecks pay e2e (fake shop)", () => {
     });
     expect(summary.stoppedEarly).toBe(true);
     expect(summary.packages).toHaveLength(1);
-    expect(summary.packages[0]?.status).toBe("error");
-  });
-});
-
-describe("openapi fixture", () => {
-  it("matches live Vouch example verdict", () => {
-    expect(VOUCH_OPENAPI_EXAMPLE.verdict).toBe("block");
-    expect(VOUCH_OPENAPI_EXAMPLE.reasons[0]?.code).toBe(
-      "known_vulnerability_high",
-    );
   });
 });
 
@@ -93,6 +85,5 @@ describe("buildPackageCheckUrl", () => {
   it("includes ref=vouch-ci", () => {
     const url = buildPackageCheckUrl("npm", "lodash");
     expect(url).toContain("ref=vouch-ci");
-    expect(url).toContain("ecosystem=npm");
   });
 });

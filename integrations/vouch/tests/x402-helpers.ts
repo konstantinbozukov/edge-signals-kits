@@ -54,6 +54,7 @@ export function createFakeVouchFetch(
     priceUsd: number;
     verdictBody?: unknown;
     upstreamStatus?: number;
+    paidStatus?: number;
   },
 ): { fetch: FetchLike; sawPayment: () => boolean } {
   let paymentSeen = false;
@@ -67,18 +68,19 @@ export function createFakeVouchFetch(
       if (opts.upstreamStatus) {
         return new Response("upstream", { status: opts.upstreamStatus });
       }
+      const status = opts.paidStatus ?? 200;
       return new Response(
         JSON.stringify(
           opts.verdictBody ?? {
             product: "vouch-package-check",
-            verdict: "ok",
+            verdict: status === 200 ? "ok" : "caution",
             reasons: [],
           },
         ),
-        { status: 200, headers: { "content-type": "application/json" } },
+        { status, headers: { "content-type": "application/json" } },
       );
     }
-    const headers = paymentRequired402Headers(opts.priceUsd, resourceUrl);
+    const headers = paymentRequired402Headers(opts.priceUsd, String(input));
     const body = { x402Version: 1, accepts: [buildAccept(opts.priceUsd)] };
     return new Response(JSON.stringify(body), { status: 402, headers });
   };

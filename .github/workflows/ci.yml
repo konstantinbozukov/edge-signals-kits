@@ -161,3 +161,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - name: Composite action dry-run
+        uses: ./integrations/vouch/action
+        with:
+          npm-packages: lodash

@@ -3,7 +3,6 @@ import { parseExplicitList } from "../src/parse-deps.js";
 import { runChecks } from "../src/run-checks.js";
 import { createFakeVouchFetch } from "./x402-helpers.js";
 
-/** Verbatim flows from README.md */
 describe("README examples", () => {
   it("dry-run explicit npm list", async () => {
     const packages = parseExplicitList("npm", "lodash");
