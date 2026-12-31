@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.konstantinbozukov/vouch",
+  "title": "Vouch",
+  "description": "Check npm/PyPI packages before install, $0.005/call. Screening aid, not a guarantee.",
+  "version": "1.0.0",
+  "websiteUrl": "https://vouch.edge.report",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://vouch.edge.report/mcp"
+    }
+  ]
+}
