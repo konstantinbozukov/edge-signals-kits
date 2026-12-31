@@ -21,9 +21,16 @@ export function resolveWorkspacePath(path: string, workspaceRoot: string): strin
   return resolve(workspaceRoot, path);
 }
 
-export function tryGitShow(gitRef: string, filePath: string): string | null {
+export function tryGitShow(
+  gitRef: string,
+  filePath: string,
+  gitWorkTree?: string,
+): string | null {
   try {
-    return execFileSync("git", ["show", `${gitRef}:${filePath}`], {
+    const args = gitWorkTree
+      ? ["-C", gitWorkTree, "show", `${gitRef}:${filePath}`]
+      : ["show", `${gitRef}:${filePath}`];
+    return execFileSync("git", args, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -43,7 +50,7 @@ export function packagesFromGitCompare(opts: {
   const lockPath = opts.packageLock ?? "package-lock.json";
   const lists: PackageRef[][] = [];
 
-  const beforePkg = tryGitShow(opts.gitBase, pkgPath);
+  const beforePkg = tryGitShow(opts.gitBase, pkgPath, root);
   const afterPkgPath = resolveWorkspacePath(pkgPath, root);
   if (beforePkg !== null && existsSync(afterPkgPath)) {
     const afterPkg = readTextFile(afterPkgPath, "package.json");
@@ -53,7 +60,7 @@ export function packagesFromGitCompare(opts: {
     lists.push(comparePackageJsonFiles(beforePkg, afterPkg, lockAfter));
   }
 
-  const beforeLock = tryGitShow(opts.gitBase, lockPath);
+  const beforeLock = tryGitShow(opts.gitBase, lockPath, root);
   const afterLockPath = resolveWorkspacePath(lockPath, root);
   if (beforeLock !== null && existsSync(afterLockPath)) {
     const afterLock = readTextFile(afterLockPath, "package-lock.json");

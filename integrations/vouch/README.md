@@ -49,29 +49,28 @@ rm -rf "$FIXTURE"
 
 ### Git compare
 
-`--git-base` needs **full git history** for the ref (`git fetch --unshallow` or `fetch-depth: 0` in CI). Paths are relative to the **git repository root**; `--workspace-root` is where the **current** `package.json` / lockfile live on disk.
+`--git-base` reads history from the **git repository that contains `--workspace-root`** (via `git -C`). In CI, check out your app with `fetch-depth: 0`.
 
-**Monorepo (this integration package in edge-signals-kits):**
-
-```bash
-node dist/cli.js \
-  --git-base origin/main \
-  --workspace-root ../.. \
-  --package-json integrations/vouch/package.json \
-  --package-lock integrations/vouch/package-lock.json
-```
-
-If there is no dependency diff vs `origin/main`, the CLI exits `2` with “No dependency changes” — that is expected on a clean checkout.
-
-**Application repo (your project):** point `--workspace-root` at the directory that contains your app’s `package.json` (usually the repo root). Default manifest names are `package.json` and `package-lock.json`.
+**Self-contained demo** (temporary git repo — works from any machine after [Install](#install-local)):
 
 ```bash
-node /path/to/edge-signals-kits/integrations/vouch/dist/cli.js \
-  --git-base origin/main \
-  --workspace-root /path/to/your-app
+FIXTURE="$(mktemp -d)"
+git -C "$FIXTURE" init -q
+printf '%s\n' '{"dependencies":{"lodash":"4.17.20"}}' >"$FIXTURE/package.json"
+git -C "$FIXTURE" add package.json
+git -C "$FIXTURE" commit -qm "before"
+printf '%s\n' '{"dependencies":{"lodash":"4.17.21","left-pad":"1.0.0"}}' >"$FIXTURE/package.json"
+node dist/cli.js --git-base HEAD --workspace-root "$FIXTURE"
+rm -rf "$FIXTURE"
 ```
 
-Build the checker once under `integrations/vouch` (see [Install](#install-local)), then reuse `dist/cli.js` from any project.
+**Your application repo:** build this package once, then point at the project root that contains `package.json`:
+
+```bash
+node "$(pwd)/dist/cli.js" --git-base origin/main --workspace-root /path/to/your-app
+```
+
+(Run the `node` line from `integrations/vouch` after `npm run build`, or substitute the absolute path to `dist/cli.js`.)
 
 ## Dry-run (default)
 
@@ -127,9 +126,15 @@ jobs:
     npm-packages: lodash
 ```
 
+(The kits repo root has **no** `package.json`; use `npm-packages` or test with the [git compare demo](#git-compare) above.)
+
 ## Pre-commit hook
 
-### Inside edge-signals-kits
+**Note:** [edge-signals-kits](https://github.com/konstantinbozukov/edge-signals-kits) has **no** `package.json` at the repository root (only per-package manifests such as `integrations/vouch/package.json`). The hook below is for **application repos** with a root `package.json` / `package-lock.json`, or forks that add one.
+
+### Inside edge-signals-kits (optional)
+
+You can install the sample hook, but it will no-op until something under the repo root stages `package.json` or `package-lock.json`:
 
 ```bash
 cp integrations/vouch/hooks/pre-commit.sample .git/hooks/pre-commit
