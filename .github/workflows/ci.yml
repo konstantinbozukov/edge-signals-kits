@@ -146,3 +146,22 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:pack
+
+  integrations-vouch:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: integrations/vouch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - name: Composite action dry-run
+        uses: ./integrations/vouch/action
+        with:
+          npm-packages: lodash

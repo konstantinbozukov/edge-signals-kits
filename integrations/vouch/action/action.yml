@@ -1,0 +1,77 @@
+name: Vouch dependency check
+description: Screen added npm/PyPI dependencies with Vouch (dry-run quotes by default).
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  git-base:
+    description: Git ref to compare package.json / package-lock.json against (recommended)
+    required: false
+  diff-path:
+    description: Deprecated — use git-base or before/after JSON file pairs instead
+    required: false
+  npm-packages:
+    description: Comma-separated npm package names to check
+    required: false
+  pypi-packages:
+    description: Comma-separated PyPI package names to check
+    required: false
+  pay:
+    description: Run paid checks (requires X402_PAYER_PRIVATE_KEY secret and max-spend)
+    required: false
+    default: "false"
+  max-spend-usd:
+    description: Session USDC cap when pay is true
+    required: false
+    default: "0.05"
+  node-version:
+    description: Node.js version
+    required: false
+    default: "22"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Install vouch-check
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        VOUCH_DIR: ${{ github.action_path }}/..
+      run: |
+        cd "$VOUCH_DIR"
+        npm install
+        npm run build
+
+    - name: Run Vouch (dry-run unless pay=true)
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        VOUCH_DIR: ${{ github.action_path }}/..
+        VOUCH_GIT_BASE: ${{ inputs.git-base }}
+        VOUCH_DIFF_PATH: ${{ inputs.diff-path }}
+        VOUCH_NPM_PACKAGES: ${{ inputs.npm-packages }}
+        VOUCH_PYPI_PACKAGES: ${{ inputs.pypi-packages }}
+        VOUCH_PAY: ${{ inputs.pay }}
+        VOUCH_MAX_SPEND_USD: ${{ inputs.max-spend-usd }}
+        X402_PAYER_PRIVATE_KEY: ${{ env.X402_PAYER_PRIVATE_KEY }}
+      run: |
+        set -euo pipefail
+        ARGS=()
+        if [ -n "${VOUCH_GIT_BASE}" ]; then ARGS+=(--git-base "${VOUCH_GIT_BASE}"); fi
+        if [ -n "${VOUCH_DIFF_PATH}" ]; then ARGS+=(--diff "${VOUCH_DIFF_PATH}"); fi
+        if [ -n "${VOUCH_NPM_PACKAGES}" ]; then ARGS+=(--npm "${VOUCH_NPM_PACKAGES}"); fi
+        if [ -n "${VOUCH_PYPI_PACKAGES}" ]; then ARGS+=(--pypi "${VOUCH_PYPI_PACKAGES}"); fi
+        if [ "${VOUCH_PAY}" = "true" ]; then
+          ARGS+=(--pay --max-spend "${VOUCH_MAX_SPEND_USD}")
+        fi
+        if [ ${#ARGS[@]} -eq 0 ]; then
+          echo "No inputs: set git-base, npm-packages, or pypi-packages." >&2
+          exit 2
+        fi
+        node "${VOUCH_DIR}/dist/cli.js" "${ARGS[@]}" --workspace-root "${GITHUB_WORKSPACE}"
