@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { generatePrivateKey } from "viem/accounts";
 import { createEdgeSignalsMastraTools } from "../src/index.js";
 import { buildTradePreflightUrl } from "../src/client.js";
-import { createFakeShopForUrl } from "./x402-helpers.js";
+import { createBudgetEnforcingFetch } from "../src/budget-fetch.js";
+import { SessionSpendCap } from "../src/session-spend-cap.js";
+import { createSafeFetch } from "../src/safe-fetch.js";
+import { createFakeShopForUrl, wrapRealX402PayingFetch } from "./x402-helpers.js";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,10 +25,16 @@ describe("README example", () => {
     const token = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
     const url = buildTradePreflightUrl(token);
     const fake = createFakeShopForUrl(url, 0.05, FIXTURES.trade_preflight);
-    const { tools, spendCap } = await createEdgeSignalsMastraTools({
+    const spendCap = new SessionSpendCap(0.05, 0.25);
+    const fetch = createSafeFetch(
+      wrapRealX402PayingFetch(createBudgetEnforcingFetch(fake.fetch, spendCap)),
+      { allowHttpLocalhost: true },
+    );
+    const { tools, spendCap: cap } = await createEdgeSignalsMastraTools({
       privateKey: generatePrivateKey(),
       maxSessionUsdc: 0.25,
-      fetch: fake.fetch,
+      fetch,
+      spendCap,
     });
     const tool = tools.find((t) => t.id === "edge-signals-trade-preflight");
     expect(tool).toBeDefined();
@@ -36,6 +45,6 @@ describe("README example", () => {
     expect((result as { preflight_verdict: string }).preflight_verdict).toBe(
       "GO",
     );
-    expect(spendCap.sessionSpentUsdc).toBeCloseTo(0.05, 6);
+    expect(cap.sessionSpentUsdc).toBeCloseTo(0.05, 6);
   });
 });

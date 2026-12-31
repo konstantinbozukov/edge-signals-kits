@@ -1,6 +1,6 @@
 # Mastra × Edge Signals / Pathmint
 
-[Mastra](https://mastra.ai) tools that pay for higher-ticket shop routes with **x402 USDC on Base**, using live catalog prices:
+[Mastra](https://mastra.ai) tools that pay for higher-ticket shop routes with **x402 USDC on Base**:
 
 | Tool | Route | Price (USD) |
 |------|--------|-------------|
@@ -8,8 +8,6 @@
 | `edge-signals-trade-preflight` | [`/v1/trade/preflight`](https://signals.edge.report/v1/trade/preflight?ref=mastra) | **$0.05** |
 | `pathmint-seller-vet` | [Pathmint `/v1/seller/vet`](https://pathmint.edge.report/v1/seller/vet?ref=mastra) | **$0.08** |
 | `pathmint-pay-clearance-compile` | [`/v1/paths/x402-pay-clearance/compile`](https://pathmint.edge.report/v1/paths/x402-pay-clearance/compile?ref=mastra) | **$0.25** |
-
-All URLs include `?ref=mastra`. Prices match live OpenAPI `x-payment-info` as of integration tests.
 
 ## Setup
 
@@ -28,7 +26,7 @@ import { createEdgeSignalsMastraTools } from "./dist/index.js";
 export async function buildAgent() {
   const { tools, spendCap } = await createEdgeSignalsMastraTools({
     maxSessionUsdc: 0.5,
-    // privateKey defaults to process.env.X402_PAYER_PRIVATE_KEY
+    // privateKey is optional — defaults to process.env.X402_PAYER_PRIVATE_KEY
   });
 
   const agent = new Agent({
@@ -43,10 +41,8 @@ export async function buildAgent() {
 }
 ```
 
-Paid calls enforce **session** and **per-call** spend caps. Payer key is read **only** from `X402_PAYER_PRIVATE_KEY` (never commit it).
+Each `createEdgeSignalsMastraTools()` call returns its **own** fetch client and spend cap (safe for multiple agents). Per-call cap defaults to `min(maxSessionUsdc, highest catalog price)` so small session budgets still work.
 
-Not financial advice. Uses the real `@x402/fetch` stack with HTTPS enforcement and redirect blocking so payment headers are not sent across hosts.
-
-## Contact
+Payment terms are validated from **PAYMENT-REQUIRED** via `@x402/core` (Base USDC only). Spend is recorded when the signed payment request is sent.
 
 [hello@edge.report](mailto:hello@edge.report)

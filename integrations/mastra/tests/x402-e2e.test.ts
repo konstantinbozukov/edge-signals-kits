@@ -11,8 +11,8 @@ import {
   buildTradePreflightUrl,
 } from "../src/client.js";
 import { CATALOG_USD } from "../src/catalog.js";
-import { createCappedBaseFetch } from "../src/capped-fetch.js";
-import { SpendCap } from "../src/spend-cap.js";
+import { createBudgetEnforcingFetch } from "../src/budget-fetch.js";
+import { SessionSpendCap } from "../src/session-spend-cap.js";
 import { createSafeFetch } from "../src/safe-fetch.js";
 import {
   createFakeShopForUrl,
@@ -62,9 +62,9 @@ describe("x402 e2e fake shop", () => {
   for (const route of ROUTES) {
     it(`pays catalog price for ${route.name}`, async () => {
       const fake = createFakeShopForUrl(route.url, route.price, route.body);
-      const spendCap = new SpendCap(route.price, 1);
+      const spendCap = new SessionSpendCap(route.price, 1);
       const pipeline = createSafeFetch(
-        wrapRealX402PayingFetch(createCappedBaseFetch(spendCap, fake.fetch)),
+        wrapRealX402PayingFetch(createBudgetEnforcingFetch(fake.fetch, spendCap)),
         { allowHttpLocalhost: true },
       );
       const res = await pipeline(
@@ -83,18 +83,24 @@ describe("x402 e2e fake shop", () => {
     });
   }
 
-  it("createEdgeSignalsMastraTools uses capped fetch against merged fake shop", async () => {
-    const { fetch, shops } = mergeFakeShops(
+
+  it("createEdgeSignalsMastraTools with merged fake shop", async () => {
+    const { fetch: fakeFetch, shops } = mergeFakeShops(
       ROUTES.map((r) => ({
         resourceUrl: r.url,
         priceUsd: r.price,
         body: r.body,
       })),
     );
-    const { tools, spendCap } = await createEdgeSignalsMastraTools({
+    const spendCap = new SessionSpendCap(0.25, 1);
+    const fetch = wrapRealX402PayingFetch(
+      createBudgetEnforcingFetch(fakeFetch, spendCap),
+    );
+    const { tools } = await createEdgeSignalsMastraTools({
       privateKey: generatePrivateKey(),
       maxSessionUsdc: 1,
       fetch,
+      spendCap,
     });
     await tools[1]!.execute!(
       {

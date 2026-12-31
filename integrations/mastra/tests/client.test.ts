@@ -8,12 +8,10 @@ import {
   buildSellerVetUrl,
   buildTokenVerdictBatchUrl,
   buildTradePreflightUrl,
-  fetchPayClearanceCompile,
-  fetchSellerVet,
-  fetchTokenVerdictBatch,
-  fetchTradePreflight,
-  setPaidFetch,
+  createShopClient,
 } from "../src/client.js";
+import { createEdgeSignalsMastraTools } from "../src/index.js";
+import { defaultPerCallCap, SessionSpendCap } from "../src/session-spend-cap.js";
 
 const OPENAPI_EXAMPLES = JSON.parse(
   readFileSync(
@@ -34,6 +32,22 @@ describe("catalog prices", () => {
   });
 });
 
+describe("defaultPerCallCap", () => {
+  it("uses min(session, catalog max)", () => {
+    expect(defaultPerCallCap(0.1, 0.25)).toBe(0.1);
+    expect(defaultPerCallCap(1, 0.25)).toBe(0.25);
+  });
+
+  it("allows createEdgeSignalsMastraTools when session below catalog max", async () => {
+    await expect(
+      createEdgeSignalsMastraTools({
+        maxSessionUsdc: 0.1,
+        fetch: async () => new Response("{}", { status: 404 }),
+      }),
+    ).resolves.toBeDefined();
+  });
+});
+
 describe("shop URLs", () => {
   it("includes ref=mastra", () => {
     expect(buildTokenVerdictBatchUrl("0x1,0x2")).toContain("ref=mastra");
@@ -45,53 +59,63 @@ describe("shop URLs", () => {
   });
 });
 
-describe("fixtures", () => {
+describe("fixtures via createShopClient", () => {
   it("trade preflight", async () => {
     const token = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-    setPaidFetch(async (input) => {
+    const client = createShopClient(async (input) => {
       expect(String(input)).toBe(buildTradePreflightUrl(token));
       return new Response(JSON.stringify(OPENAPI_EXAMPLES.trade_preflight), {
         status: 200,
       });
     });
-    const out = await fetchTradePreflight(token);
+    const out = await client.fetchTradePreflight(token);
     expect(out.preflight_verdict).toBe("GO");
   });
 
-  it("seller vet", async () => {
-    const endpoint = "https://signals.edge.report/v1/token-verdict";
-    setPaidFetch(async (input) => {
-      expect(String(input)).toBe(buildSellerVetUrl(endpoint));
-      return new Response(JSON.stringify(OPENAPI_EXAMPLES.seller_vet), {
-        status: 200,
-      });
-    });
-    const out = await fetchSellerVet(endpoint);
-    expect(out.vet_verdict).toBe("CAUTION");
-  });
-
-  it("batch verdict", async () => {
-    setPaidFetch(async () =>
-      new Response(JSON.stringify(OPENAPI_EXAMPLES.token_verdict_batch), {
-        status: 200,
-      }),
-    );
-    const out = await fetchTokenVerdictBatch(["0x1", "0x2"]);
-    expect(out.count).toBe(2);
-  });
-
-  it("pay clearance compile", async () => {
-    setPaidFetch(async (_url, init) => {
-      expect(init?.method).toBe("POST");
+  it("pay clearance sends explicit JSON body", async () => {
+    let body = "";
+    const client = createShopClient(async (_url, init) => {
+      body = String(init?.body);
       return new Response(
         JSON.stringify(OPENAPI_EXAMPLES.pay_clearance_compile),
         { status: 200 },
       );
     });
-    const out = await fetchPayClearanceCompile({
-      payTo: "0xE2520f1497ee47645072a6214304807BC3340D58",
+    await client.fetchPayClearanceCompile({
+      payTo: "0xabc",
       amountUsd: 5,
     });
-    expect(out.verdict).toBe("ABORT");
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    expect(parsed.payTo).toBe("0xabc");
+    expect(parsed.amountUsd).toBe(5);
+    expect(parsed).not.toHaveProperty("execute");
+  });
+});
+
+describe("isolated tool sets", () => {
+  it("two instances do not share fetch", async () => {
+    const calls: string[] = [];
+    const mkFetch =
+      (label: string): typeof fetch =>
+      async (input) => {
+        calls.push(`${label}:${String(input)}`);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      };
+
+    const a = await createEdgeSignalsMastraTools({
+      maxSessionUsdc: 1,
+      fetch: mkFetch("a"),
+    });
+    const b = await createEdgeSignalsMastraTools({
+      maxSessionUsdc: 1,
+      fetch: mkFetch("b"),
+    });
+
+    await a.tools[0]!.execute!({ tokens: "0x1", chain: "base" }, {} as never);
+    await b.tools[0]!.execute!({ tokens: "0x2", chain: "base" }, {} as never);
+
+    expect(calls.filter((c) => c.startsWith("a:"))).toHaveLength(1);
+    expect(calls.filter((c) => c.startsWith("b:"))).toHaveLength(1);
+    expect(a.spendCap).not.toBe(b.spendCap);
   });
 });

@@ -7,19 +7,28 @@ import { parseSellerVet, parseTradePreflight } from "./parse-response.js";
 import { readResponseJsonLimited } from "./read-response-json.js";
 import type { FetchLike } from "./safe-fetch.js";
 
-let fetchFn: FetchLike | null = null;
-
-export function setPaidFetch(fn: FetchLike): void {
-  fetchFn = fn;
+export interface ShopClient {
+  fetchTokenVerdictBatch(
+    tokens: string | string[],
+    chain?: string,
+  ): Promise<Record<string, unknown>>;
+  fetchTradePreflight(
+    token: string,
+    chain?: string,
+    wallet?: string,
+  ): Promise<Record<string, unknown>>;
+  fetchSellerVet(endpointUrl: string): Promise<Record<string, unknown>>;
+  fetchPayClearanceCompile(
+    body: PayClearanceBody,
+  ): Promise<Record<string, unknown>>;
 }
 
-export function getPaidFetch(): FetchLike {
-  if (!fetchFn) {
-    throw new Error(
-      "Paid fetch not configured. Call createEdgeSignalsMastraTools() or setPaidFetch().",
-    );
-  }
-  return fetchFn;
+export interface PayClearanceBody {
+  payTo?: string;
+  amountUsd?: number;
+  stakeUsd?: number;
+  paymentRequired?: unknown;
+  lookbackDays?: number;
 }
 
 export function buildTokenVerdictBatchUrl(
@@ -32,15 +41,6 @@ export function buildTokenVerdictBatchUrl(
   url.searchParams.set("tokens", list);
   url.searchParams.set("chain", chain);
   return url.toString();
-}
-
-export async function fetchTokenVerdictBatch(
-  tokens: string | string[],
-  chain = "base",
-): Promise<Record<string, unknown>> {
-  const res = await getPaidFetch()(buildTokenVerdictBatchUrl(tokens, chain));
-  if (!res.ok) throw new Error(`Token verdict batch HTTP ${res.status}`);
-  return readResponseJsonLimited(res);
 }
 
 export function buildTradePreflightUrl(
@@ -56,16 +56,6 @@ export function buildTradePreflightUrl(
   return url.toString();
 }
 
-export async function fetchTradePreflight(
-  token: string,
-  chain = "base",
-  wallet?: string,
-): Promise<Record<string, unknown>> {
-  const res = await getPaidFetch()(buildTradePreflightUrl(token, chain, wallet));
-  if (!res.ok) throw new Error(`Trade preflight HTTP ${res.status}`);
-  return parseTradePreflight(await readResponseJsonLimited(res));
-}
-
 export function buildSellerVetUrl(endpointUrl: string): string {
   const url = new URL("/v1/seller/vet", PATHMINT_BASE);
   url.searchParams.set("ref", "mastra");
@@ -73,26 +63,42 @@ export function buildSellerVetUrl(endpointUrl: string): string {
   return url.toString();
 }
 
-export async function fetchSellerVet(
-  endpointUrl: string,
-): Promise<Record<string, unknown>> {
-  const res = await getPaidFetch()(buildSellerVetUrl(endpointUrl));
-  if (!res.ok) throw new Error(`Seller vet HTTP ${res.status}`);
-  return parseSellerVet(await readResponseJsonLimited(res));
-}
-
 export function buildPayClearanceCompileUrl(): string {
   return withRef(PATHMINT_BASE, "/v1/paths/x402-pay-clearance/compile");
 }
 
-export async function fetchPayClearanceCompile(
-  body: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  const res = await getPaidFetch()(buildPayClearanceCompileUrl(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`Pay clearance compile HTTP ${res.status}`);
-  return readResponseJsonLimited(res);
+export function createShopClient(fetch: FetchLike): ShopClient {
+  return {
+    async fetchTokenVerdictBatch(tokens, chain = "base") {
+      const res = await fetch(buildTokenVerdictBatchUrl(tokens, chain));
+      if (!res.ok) throw new Error(`Token verdict batch HTTP ${res.status}`);
+      return readResponseJsonLimited(res);
+    },
+    async fetchTradePreflight(token, chain = "base", wallet) {
+      const res = await fetch(buildTradePreflightUrl(token, chain, wallet));
+      if (!res.ok) throw new Error(`Trade preflight HTTP ${res.status}`);
+      return parseTradePreflight(await readResponseJsonLimited(res));
+    },
+    async fetchSellerVet(endpointUrl) {
+      const res = await fetch(buildSellerVetUrl(endpointUrl));
+      if (!res.ok) throw new Error(`Seller vet HTTP ${res.status}`);
+      return parseSellerVet(await readResponseJsonLimited(res));
+    },
+    async fetchPayClearanceCompile(body) {
+      const payload: PayClearanceBody = {
+        payTo: body.payTo,
+        amountUsd: body.amountUsd,
+        stakeUsd: body.stakeUsd,
+        paymentRequired: body.paymentRequired,
+        lookbackDays: body.lookbackDays,
+      };
+      const res = await fetch(buildPayClearanceCompileUrl(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`Pay clearance compile HTTP ${res.status}`);
+      return readResponseJsonLimited(res);
+    },
+  };
 }
