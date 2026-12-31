@@ -1,0 +1,58 @@
+name: Vouch dependency check
+description: Screen added npm/PyPI dependencies with Vouch (dry-run quotes by default).
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  diff-path:
+    description: Path to a unified diff of package.json or package-lock.json
+    required: false
+  npm-packages:
+    description: Comma-separated npm package names to check
+    required: false
+  pypi-packages:
+    description: Comma-separated PyPI package names to check
+    required: false
+  pay:
+    description: Run paid checks (requires X402_PAYER_PRIVATE_KEY secret and max-spend)
+    required: false
+    default: "false"
+  max-spend-usd:
+    description: Session USDC cap when pay is true
+    required: false
+    default: "0.05"
+  node-version:
+    description: Node.js version
+    required: false
+    default: "22"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Install vouch-check
+      shell: bash
+      run: |
+        cd "${{ github.action_path }}/.."
+        npm install
+        npm run build
+
+    - name: Run Vouch (dry-run unless pay=true)
+      shell: bash
+      env:
+        X402_PAYER_PRIVATE_KEY: ${{ env.X402_PAYER_PRIVATE_KEY }}
+      run: |
+        cd "${{ github.action_path }}/.."
+        ARGS=()
+        if [ -n "${{ inputs.diff-path }}" ]; then ARGS+=(--diff "${{ inputs.diff-path }}"); fi
+        if [ -n "${{ inputs.npm-packages }}" ]; then ARGS+=(--npm "${{ inputs.npm-packages }}"); fi
+        if [ -n "${{ inputs.pypi-packages }}" ]; then ARGS+=(--pypi "${{ inputs.pypi-packages }}"); fi
+        if [ "${{ inputs.pay }}" = "true" ]; then
+          ARGS+=(--pay --max-spend "${{ inputs.max-spend-usd }}")
+        fi
+        node dist/cli.js "${ARGS[@]}"

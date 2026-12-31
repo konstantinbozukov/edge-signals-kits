@@ -1,0 +1,35 @@
+{
+  "name": "@edge-signals-kits/vouch-ci",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Vouch package safety checks for new dependencies (dry-run quotes or paid x402 checks). Not published.",
+  "type": "module",
+  "bin": {
+    "vouch-check": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:readme": "vitest run tests/readme-example.test.ts"
+  },
+  "dependencies": {
+    "@x402/evm": "^2.31.0",
+    "@x402/fetch": "^2.31.0",
+    "viem": "^2.31.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@x402/core": "^2.31.0",
+    "@x402/evm": "^2.35.0",
+    "@x402/fetch": "^2.35.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/konstantinbozukov/edge-signals-kits.git",
+    "directory": "integrations/vouch"
+  }
+}
