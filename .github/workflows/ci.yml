@@ -41,7 +41,7 @@ jobs:
       integrations-vouch: ${{ steps.filter.outputs.integrations-vouch }}
       integrations-mastra: ${{ steps.filter.outputs.integrations-mastra }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -89,7 +89,7 @@ jobs:
       run:
         working-directory: langchain/js
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -116,7 +116,7 @@ jobs:
       run:
         working-directory: elizaos
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -143,7 +143,7 @@ jobs:
       run:
         working-directory: elizaos
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -167,7 +167,7 @@ jobs:
       run:
         working-directory: langchain/python
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -191,7 +191,7 @@ jobs:
       run:
         working-directory: crewai
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -214,7 +214,7 @@ jobs:
       run:
         working-directory: openai-agents
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -237,7 +237,7 @@ jobs:
       run:
         working-directory: quickstarts
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -257,7 +257,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -280,7 +280,7 @@ jobs:
       run:
         working-directory: starters/agentic-markets
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -307,7 +307,7 @@ jobs:
       run:
         working-directory: agentos/token-verdict
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -331,7 +331,7 @@ jobs:
       run:
         working-directory: check-before-pay
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -361,7 +361,7 @@ jobs:
       run:
         working-directory: check-before-pay
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -385,7 +385,7 @@ jobs:
       run:
         working-directory: integrations/vouch
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -409,7 +409,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Composite action dry-run
         uses: ./integrations/vouch/action
         with:
@@ -431,7 +431,7 @@ jobs:
       run:
         working-directory: integrations/mastra
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
