@@ -90,7 +90,7 @@ jobs:
         working-directory: langchain/js
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm install
@@ -117,7 +117,7 @@ jobs:
         working-directory: elizaos
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - run: npm install
@@ -144,7 +144,7 @@ jobs:
         working-directory: elizaos
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - run: npm install
@@ -238,7 +238,7 @@ jobs:
         working-directory: quickstarts
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm install
@@ -281,7 +281,7 @@ jobs:
         working-directory: starters/agentic-markets
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm install
@@ -332,7 +332,7 @@ jobs:
         working-directory: check-before-pay
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm install
@@ -362,7 +362,7 @@ jobs:
         working-directory: check-before-pay
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm install
@@ -386,7 +386,7 @@ jobs:
         working-directory: integrations/vouch
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm install
@@ -432,7 +432,7 @@ jobs:
         working-directory: integrations/mastra
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm install
